@@ -20,8 +20,8 @@ const LEVELS = WORLDS.flatMap((w, i) => Array.from({ length: PER_WORLD }, (_, j)
   const k = (i * PER_WORLD + j) / (WORLDS.length * PER_WORLD - 1);
   return { ...w, world: i, part: j, size: 6 + Math.round(k * 4), keys: 3 + Math.round(k * 3), patrol: lerp(1.7, 2.5, k), chase: lerp(3.2, 4.2, k), sight: lerp(11, 14, k), tier: k * 4 };
 }));
-const GRAFFITI = ['אוהד היה כאן', 'אל תסתכל אחורה', 'הוא שומע אותך רץ', 'הראש לא עובר בדלת', 'תכבה את הפנס', 'למה הוא כזה גדול', 'רוץ', 'הוא רואה אותך'];
-const DEATHS = ['הדבר האחרון שראית היה מצח.', 'אוהד רק רצה חיבוק. חיבוק חזק מאוד.', 'רצת יפה. הראש שלו הגיע לפניו.', 'הוא אומר שזה היה תיקו.'];
+const GRAFFITI = ['אוהד היה כאן', 'אל תסתכל אחורה', 'הוא שומע אותך רץ', 'תכבה את הפנס', 'רוץ', 'הוא רואה אותך'];
+const DEATHS = ['אוהד רק רצה חיבוק. חיבוק חזק מאוד.', 'הוא אומר שזה היה תיקו.'];
 
 // ---------- שמירה במכשיר
 const store = {
@@ -80,17 +80,29 @@ function wallTexture(L) {
   if (L.wall === 'brick') for (let r = 0; r < 12; r++) for (let i = -1; i < 6; i++) block(i * 102.4 + (r % 2) * 51, r * S / 12, 102.4, S / 12, 3);
   if (L.wall === 'tile') for (let r = 0; r < 10; r++) for (let i = 0; i < 8; i++) if (rand() > .05) block(i * 64, r * S / 10, 64, S / 10, 1.6);
   if (L.wall === 'house') houseWall(g, q, S, shade, L.b);
-  if (L.wall === 'flesh') for (let i = 0; i < 230; i++) {
-    const x = rand() * S, y = rand() * S, r = 14 + rand() * 44;
-    for (const [k, col] of [[g, shade(.5 + rand() * .8)], [q, `rgba(255,255,255,${.1 + rand() * .3})`]]) { k.lineWidth = 5 + rand() * 9; k.strokeStyle = col; k.beginPath(); k.arc(x, y, r, rand() * 6, rand() * 6 + 3); k.stroke(); }
-  }
+  if (L.wall === 'flesh') fleshWall(g, q, S, shade);
+  if (L.wall === 'tile') { g.fillStyle = 'rgba(12,34,26,.62)'; g.fillRect(0, S * .6, S, S * .4); g.fillStyle = '#3a1512'; g.fillRect(0, S * .6 - 6, S, 9); }
   for (let i = 0; i < 9000; i++) { g.fillStyle = rand() < .7 ? 'rgba(0,0,0,.16)' : 'rgba(255,255,255,.05)'; g.fillRect(rand() * S, rand() * S, 1 + rand() * 3, 1 + rand() * 3); }
   for (let i = 0; i < 26; i++) { // נזילות ולכלוך
     const x = rand() * S, y = rand() * 200, h = 60 + rand() * 260, gr = g.createLinearGradient(0, y, 0, y + h);
     gr.addColorStop(0, 'rgba(10,6,4,.55)'); gr.addColorStop(1, 'transparent'); g.fillStyle = gr; g.fillRect(x, y, 4 + rand() * 22, h);
   }
   const dirt = g.createLinearGradient(0, 330, 0, S); dirt.addColorStop(0, 'transparent'); dirt.addColorStop(1, 'rgba(0,0,0,.75)'); g.fillStyle = dirt; g.fillRect(0, 0, S, S);
+  const top = g.createLinearGradient(0, 0, 0, 120); top.addColorStop(0, 'rgba(0,0,0,.45)'); top.addColorStop(1, 'transparent'); g.fillStyle = top; g.fillRect(0, 0, S, 120);
   return [c, b];
+}
+/* עולם ד: סיבי שריר, ורידים מסתעפים ויבלות. מצייר גם מעבר לשוליים, כדי שלא ייראה תפר בין קיר לקיר */
+function fleshWall(g, q, S, shade) {
+  const wrap = (x, w, fn) => { for (const d of [-S, 0, S]) if (x + d > -w && x + d < S + w) { for (const k of [g, q]) { k.save(); k.translate(d, 0); } fn(); g.restore(); q.restore(); } };
+  g.lineCap = q.lineCap = 'round';
+  for (let i = 0; i < 40; i++) {
+    const x = i * 197 % S + rand() * 8, w = 20 + rand() * 34, sway = 10 + rand() * 22, f = rand() * 6, p = new Path2D(); for (let y = -20; y <= S + 20; y += 28) p.lineTo(x + Math.sin(y / S * 6.283 + f) * sway, y);
+    const deep = shade(.26 + rand() * .18), mid = shade(.62 + rand() * .3), lit = shade(1.05 + rand() * .35);
+    wrap(x, 60, () => { for (const [k, cols] of [[g, [deep, mid, lit]], [q, ['#161616', '#777', '#ddd']]]) cols.forEach((col, n) => { k.strokeStyle = col; k.lineWidth = w * [1, .66, .2][n]; k.stroke(p); }); });
+  }
+  const vein = (x, y, a, w) => { while (w > 1.2) { const nx = x + Math.cos(a) * 17, ny = y + Math.sin(a) * 17; for (const [k, col] of [[g, '#2a0a1c'], [q, '#fff']]) { k.strokeStyle = col; k.lineWidth = w; k.beginPath(); k.moveTo(x, y); k.lineTo(nx, ny); k.stroke(); } x = nx; y = ny; a += rand() * .9 - .45; if (rand() < .16) vein(x, y, a + (rand() < .5 ? .8 : -.8), w * .6); w *= .95; } };
+  for (let i = 0; i < 5; i++) vein(60 + rand() * (S - 120), rand() * S, rand() * 6.283, 7);
+  for (let i = 0; i < 13; i++) { const x = rand() * S, y = rand() * S, r = 9 + rand() * 20; wrap(x, r, () => { for (const [k, a, b] of [[g, '#d98a6a', 'rgba(70,8,14,0)'], [q, '#fff', 'rgba(255,255,255,0)']]) { const t = k.createRadialGradient(x - r * .2, y - r * .25, 0, x, y, r); t.addColorStop(0, a); t.addColorStop(1, b); k.fillStyle = t; k.fillRect(x - r, y - r, r * 2, r * 2); } }); }
 }
 /* בית נטוש: טפט מתקלף, טיח שבור עם קרשים חשופים, וחיפוי עץ למטה */
 function houseWall(g, q, S, shade, plaster) {
@@ -128,11 +140,13 @@ function woodTexture(col) {
   }
   return c;
 }
-function floorTexture(col) {
+function floorTexture(col, kind) {
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
   g.fillStyle = col; g.fillRect(0, 0, S, S);
+  if (kind === 'tile') for (let i = 0; i < 16; i++) { g.fillStyle = (i + (i >> 2)) % 2 ? 'rgba(8,14,10,.62)' : `rgba(200,200,170,${.05 + rand() * .12})`; g.fillRect(i % 4 * 128, (i >> 2) * 128, 126, 126); }
   for (let i = 0; i < 16000; i++) { g.fillStyle = `rgba(${rand() < .6 ? '0,0,0' : '255,255,255'},${rand() * .11})`; g.fillRect(rand() * S, rand() * S, 1 + rand() * 4, 1 + rand() * 4); }
-  g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 3; for (const p of [0, 256]) { g.strokeRect(p, -9, 256, 600); g.strokeRect(-9, p, 600, 256); }
+  g.strokeStyle = 'rgba(0,0,0,.6)'; g.lineWidth = 3; if (kind === 'flesh') for (let i = 0; i < 60; i++) { const x = 40 + rand() * 432, y = 40 + rand() * 432, r = 12 + rand() * 26, t = g.createRadialGradient(x, y - r * .3, 0, x, y, r); t.addColorStop(0, 'rgba(190,70,60,.5)'); t.addColorStop(.75, 'rgba(60,8,12,.55)'); t.addColorStop(1, 'transparent'); g.fillStyle = t; g.fillRect(x - r, y - r, r * 2, r * 2); }
+  else for (const p of [0, 256]) { g.strokeRect(p, -9, 256, 600); g.strokeRect(-9, p, 600, 256); }
   for (let i = 0; i < 9; i++) { let x = rand() * S, y = rand() * S; g.lineWidth = 1 + rand(); g.beginPath(); g.moveTo(x, y); for (let k = 0; k < 9; k++) g.lineTo(x += rand() * 50 - 25, y += rand() * 50 - 25); g.stroke(); }
   return c;
 }
@@ -141,6 +155,27 @@ const glowTex = (() => {
   const c = document.createElement('canvas'); c.width = c.height = 128; const g = c.getContext('2d'), q = g.createRadialGradient(64, 64, 0, 64, 64, 64);
   q.addColorStop(0, 'rgba(255,220,120,.9)'); q.addColorStop(.3, 'rgba(255,180,50,.3)'); q.addColorStop(1, 'transparent'); g.fillStyle = q; g.fillRect(0, 0, 128, 128);
   return new THREE.CanvasTexture(c);
+})();
+
+/* מה שרואים כשהדלת נפתחת: לילה, ירח, שער ושביל הביתה */
+const nightTex = (() => {
+  const w = 420, h = 744, c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), hz = h * .6;
+  const sky = g.createLinearGradient(0, 0, 0, hz); sky.addColorStop(0, '#050a1c'); sky.addColorStop(.6, '#14305c'); sky.addColorStop(1, '#4c7196'); g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  for (let i = 0; i < 130; i++) { g.fillStyle = `rgba(230,240,255,${rand() * .9})`; const q = .6 + rand() * 1.5; g.fillRect(rand() * w, rand() * hz * .8, q, q); }
+  const mx = w * .64, my = h * .2, glow = g.createRadialGradient(mx, my, 30, mx, my, 260); glow.addColorStop(0, 'rgba(210,228,255,.65)'); glow.addColorStop(1, 'transparent'); g.fillStyle = glow; g.fillRect(0, 0, w, hz);
+  g.fillStyle = '#eef3fb'; g.beginPath(); g.arc(mx, my, 44, 0, 7); g.fill(); g.fillStyle = 'rgba(150,170,200,.35)'; for (const [x, y, r] of [[-14, -10, 11], [12, 8, 15], [-8, 20, 7], [20, -18, 6]]) { g.beginPath(); g.arc(mx + x, my + y, r, 0, 7); g.fill(); }
+  for (let i = 0; i < 9; i++) { const y = my + 20 + i * 24 + rand() * 20, x = rand() * w; g.fillStyle = `rgba(20,34,66,${.12 + rand() * .16})`; g.beginPath(); g.ellipse(x, y, 90 + rand() * 90, 7 + rand() * 9, 0, 0, 7); g.fill(); }
+  g.fillStyle = '#1b3049'; g.beginPath(); g.moveTo(0, h); for (let x = 0; x <= w; x += 10) g.lineTo(x, hz - 26 - Math.sin(x / 60) * 16 - Math.sin(x / 23) * 5); g.lineTo(w, h); g.fill();
+  const pine = (x, y, s, col) => { g.fillStyle = col; g.fillRect(x - s * .03, y - s * .1, s * .06, s * .12); for (let k = 0; k < 7; k++) { const t = y - s * .08 - k * s * .125, q = s * .26 * (1 - k / 7.6); g.beginPath(); g.moveTo(x - q, t + rand() * 5); g.lineTo(x, t - s * .24); g.lineTo(x + q, t + rand() * 5); g.fill(); } };
+  for (let i = 0; i < 15; i++) pine(i * 31 + rand() * 14 - 8, hz + 12, 105 + rand() * 60, '#0f2036');
+  const land = g.createLinearGradient(0, hz, 0, h); land.addColorStop(0, '#213c4c'); land.addColorStop(1, '#0a1419'); g.fillStyle = land; g.fillRect(0, hz, w, h - hz);
+  const path = g.createLinearGradient(0, hz, 0, h); path.addColorStop(0, '#a9bccb'); path.addColorStop(1, '#4c5c68'); g.fillStyle = path; g.beginPath(); g.moveTo(w * .47, hz + 4); g.bezierCurveTo(w * .7, hz + 70, w * .2, hz + 120, w * .12, h); g.lineTo(w * .88, h); g.bezierCurveTo(w * .62, hz + 130, w * .84, hz + 70, w * .53, hz + 4); g.fill();
+  for (let i = 0; i < 520; i++) { const t = rand() ** .7, y = hz + 8 + t * (h - hz), x = rand() * w; g.strokeStyle = `rgba(${rand() < .5 ? '8,18,20' : '120,160,170'},${.2 + rand() * .3})`; g.lineWidth = .6 + t; g.beginPath(); g.moveTo(x, y); g.lineTo(x + rand() * 5 - 2.5, y - 4 - t * 13); g.stroke(); }
+  pine(24, hz + 74, 330, '#050c14'); pine(w - 14, hz + 90, 380, '#050c14');
+  g.strokeStyle = '#04080d'; g.lineWidth = 5;                // שער ברזל פתוח
+  for (const [x, d] of [[w * .27, -1], [w * .75, 1]]) { g.fillStyle = '#0a121a'; g.fillRect(x - 11, hz - 74, 22, 116); g.fillRect(x - 15, hz - 82, 30, 11); for (let k = 1; k < 6; k++) { g.beginPath(); g.moveTo(x + d * k * 15, hz + 36 + k * 3); g.lineTo(x + d * k * 15, hz - 58 - k * 3); g.stroke(); } g.beginPath(); g.moveTo(x, hz - 42); g.lineTo(x + d * 80, hz - 56); g.moveTo(x, hz + 22); g.lineTo(x + d * 80, hz + 36); g.stroke(); }
+  const mist = g.createLinearGradient(0, hz - 40, 0, hz + 70); mist.addColorStop(0, 'transparent'); mist.addColorStop(.5, 'rgba(150,185,215,.33)'); mist.addColorStop(1, 'transparent'); g.fillStyle = mist; g.fillRect(0, hz - 40, w, 110);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 })();
 
 // ---------- מבוך
@@ -181,20 +216,20 @@ let W = null;                                               // העולם הנו
 function clearWorld() {
   if (!W) return;
   scene.remove(W.group);
-  W.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { for (const k of ['map', 'bumpMap']) if (m[k] && m[k] !== glowTex) m[k].dispose(); m.dispose(); } });
+  W.group.traverse(o => { if (o.geometry) o.geometry.dispose(); if (o.isInstancedMesh) o.dispose(); for (const m of [].concat(o.material || [])) { for (const k of ['map', 'bumpMap']) if (m[k] && m[k] !== glowTex && m[k] !== nightTex) m[k].dispose(); m.dispose(); } });
   W = null;
 }
 function buildWorld(L, grid) {
   clearWorld();
   const g = grid || makeMaze(L.size), N = g.length, M = g[0].length, group = new THREE.Group(); scene.add(group);
-  W = { L, g, N, M, group, walls: [], near: '', keys: [], lamps: [], got: 0, seen: g.map(r => new Uint8Array(r.length)), door: null, open: false };
+  W = { L, g, N, M, group, arches: [], walls: [], near: '', keys: [], lamps: [], got: 0, seen: g.map(r => new Uint8Array(r.length)), door: null, open: false };
   scene.fog.color.set(L.fog); scene.background.set(L.fog);
 
-  const house = L.wall === 'house', kinds = house ? 3 : 1;
+  const house = L.wall === 'house', kinds = grid || house ? 3 : 2;
   const spots = []; g.forEach((r, y) => r.forEach((v, x) => { if (v && DIRS.some(([a, b]) => g[y + b]?.[x + a] === 0)) spots.push([x, y]); }));
   for (let k = 0; k < kinds; k++) {                         // בבית הנטוש יש כמה סוגי קירות, כדי שלא יחזור אותו קרע
     const part = spots.filter(([x, y]) => (x * 7 + y * 5) % kinds === k); if (!part.length) continue;
-    const [wc, wb] = wallTexture(L), wallM = new THREE.MeshStandardMaterial({ map: tex(wc, 1), bumpMap: tex(wb), bumpScale: 5, roughness: L.wall === 'flesh' ? .35 : .82 });
+    const [wc, wb] = wallTexture(L), wallM = new THREE.MeshStandardMaterial({ map: tex(wc, 1), bumpMap: tex(wb), bumpScale: L.wall === 'flesh' ? 2.6 : 5, roughness: L.wall === 'flesh' ? .52 : .82 });
     const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(T, H, T), wallM, part.length);
     walls.castShadow = walls.receiveShadow = true; walls.frustumCulled = false; group.add(walls); W.walls.push([walls, part]);
   }
@@ -202,7 +237,7 @@ function buildWorld(L, grid) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(M * T, N * T), new THREE.MeshStandardMaterial({ map: tex(fc, 1, M, N), bumpMap: tex(fc, 0, M, N), bumpScale: 2, color: k, roughness: rough }));
     p.rotation.x = rot; p.position.set(M * T / 2, y, N * T / 2); p.receiveShadow = true; group.add(p);
   };
-  const fc = house ? woodTexture(L.floor) : floorTexture(L.floor);
+  const fc = house ? woodTexture(L.floor) : floorTexture(L.floor, L.wall);
   plane(fc, 0, -Math.PI / 2, '#fff', .7); plane(house ? floorTexture('#6b6250') : fc, H, Math.PI / 2, '#777', 1);
 
   // מנורות תקרה מהבהבות
@@ -225,7 +260,7 @@ function buildWorld(L, grid) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.15), new THREE.MeshStandardMaterial({ map: tex(c, 1), transparent: true, roughness: .3, polygonOffset: true, polygonOffsetFactor: -2 }));
     hang(p, face, 1.65, .012);
   }
-  if (house && !grid) furnish(group, faces, hang, g);
+  if (!grid) { furnish(L.wall, group, faces, hang, g); shadeEdges(group, g); }
   return W;
 }
 /* מציירים קודם את הקירות הקרובים, כדי שלא נצבע לחינם מה שמוסתר מאחוריהם. מתעדכן רק כשעוברים משבצת */
@@ -258,14 +293,14 @@ function bake(group) {
 const lump = (p, w, h, d, m, x, y, z, rot = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.z = rot; o.castShadow = o.receiveShadow = true; p.add(o); return o; };
 function furniture() {                                      // הרהיטים של הבית הנטוש. כל פונקציה מחזירה פריט אחד
   const M = (color, o) => new THREE.MeshStandardMaterial({ color, roughness: .9, ...o }), box = lump;
-  const wood = M('#4b3220'), old = M('#2c1c12'), glass = M('#0a1018', { emissive: '#1d3048', emissiveIntensity: .7, roughness: .2 }), paper = M('#8b7c5a'), knob = M('#8a6a2a', { metalness: .6, roughness: .4 });
+  const wood = M('#4b3220'), old = M('#2c1c12'), glass = M('#0a1018', { emissive: '#1d3048', emissiveIntensity: .7, roughness: .2 }), portrait = M('#fff', { map: tex(portraitCanvas(), 1) }), knob = M('#8a6a2a', { metalness: .6, roughness: .4 });
   return {
     glass,
     window() {
       const o = new THREE.Group(); box(o, 1.3, 1.3, .04, glass, 0, 0, .02); for (const s of [-1, 1]) { box(o, .11, 1.5, .1, old, s * .68, 0, .04); box(o, 1.47, .11, .1, old, 0, s * .7, .04); } box(o, .05, 1.3, .06, old, 0, 0, .04);
       for (let k = 0; k < 3; k++) box(o, 1.75, .2, .04, wood, (rand() - .5) * .1, .42 - k * .42, .1 + k * .012, (rand() - .5) * .45); return o;
     },
-    picture() { const o = new THREE.Group(); o.rotation.order = 'YXZ'; box(o, .62, .8, .05, old, 0, 0, .025); box(o, .48, .66, .02, paper, 0, 0, .055); return o; },
+    picture() { const o = new THREE.Group(); o.rotation.order = 'YXZ'; box(o, .62, .8, .05, old, 0, 0, .025); const f = new THREE.Mesh(new THREE.PlaneGeometry(.48, .66), portrait); f.position.z = .056; o.add(f); return o; },
     dresser() {
       const o = new THREE.Group(); box(o, 1.15, .95, .26, wood, 0, .475, .13); box(o, 1.25, .06, .3, old, 0, .98, .15);
       for (let k = 0; k < 3; k++) { const open = rand() < .35 ? .07 : 0; box(o, 1, .24, .03, old, 0, .2 + k * .28, .27 + open, open ? .06 : 0); for (const s of [-1, 1]) box(o, .05, .05, .03, knob, s * .28, .2 + k * .28, .3 + open); } return o;
@@ -273,16 +308,105 @@ function furniture() {                                      // הרהיטים ש
     rubble(p, x, z) { for (let k = 0; k < 3; k++) box(p, .5 + rand() * .7, .035, .11, wood, x + (rand() - .5) * 1.5, .02 + k * .012, z + (rand() - .5) * 1.5).rotation.set(0, rand() * 6, 0); },
   };
 }
-function furnish(group, faces, hang, g) {                   // חלונות מסומרים, תמונות עקומות, שידות ושברי עץ
-  const F = furniture();
-  const n = Math.min(faces.length, Math.round(faces.length * .3));
+/* דיוקן ישן: צללית של מישהו עם ראש גדול */
+function portraitCanvas() {
+  const c = document.createElement('canvas'); c.width = 96; c.height = 132; const g = c.getContext('2d'), b = g.createRadialGradient(48, 52, 8, 48, 66, 80); b.addColorStop(0, '#a08c5e'); b.addColorStop(1, '#2c2212'); g.fillStyle = b; g.fillRect(0, 0, 96, 132);
+  g.fillStyle = '#150f0a'; g.beginPath(); g.ellipse(48, 128, 34, 26, 0, 0, 7); g.fill(); g.beginPath(); g.ellipse(48, 62, 25, 38, 0, 0, 7); g.fill(); for (const s of [-1, 1]) { g.beginPath(); g.ellipse(48 + s * 26, 64, 5, 9, 0, 0, 7); g.fill(); }
+  g.fillStyle = '#d8cba0'; for (const s of [-1, 1]) { g.beginPath(); g.ellipse(48 + s * 10, 58, 4.5, 2.6, 0, 0, 7); g.fill(); }
+  g.strokeStyle = 'rgba(230,215,170,.35)'; g.beginPath(); g.moveTo(8, 0); g.lineTo(40, 74); g.lineTo(30, 132); g.stroke(); return c;
+}
+/* כתם עם שוליים לא סדירים, לשלוליות ולכלוך */
+const splatTex = (() => {
+  const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'); g.fillStyle = '#fff';
+  g.beginPath(); for (let i = 0; i <= 80; i++) { const a = i / 80 * 6.283, r = 72 + 20 * Math.sin(a * 3 + 1) + 13 * Math.sin(a * 5) + 7 * Math.sin(a * 11 + 2); g.lineTo(128 + Math.cos(a) * r, 128 + Math.sin(a) * r); } g.fill();
+  for (let i = 0; i < 34; i++) { const a = rand() * 6.283, d = 92 + rand() * 30, r = 1 + rand() * 7; g.beginPath(); g.arc(128 + Math.cos(a) * d, 128 + Math.sin(a) * d, r, 0, 7); g.fill(); }
+  return new THREE.CanvasTexture(c);
+})();
+/* החפצים של שלושת העולמות האחרים. ציר z יוצא מהקיר, x לאורכו */
+function props(kind) {
+  const M = (color, o) => new THREE.MeshStandardMaterial({ color, roughness: .85, ...o }), box = lump, G = () => new THREE.Group();
+  const put = (p, geo, m, x, y, z, rx = 0, ry = 0, rz = 0) => { const o = new THREE.Mesh(geo, m); o.position.set(x, y, z); o.rotation.set(rx, ry, rz); o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+  const cyl = (r, h, n = 12, r2 = r) => new THREE.CylinderGeometry(r2, r, h, n), ring = (r, w, n = 18) => new THREE.TorusGeometry(r, w, 7, n);
+  const dark = M('#0a0908');
+  if (kind === 'brick') {
+    const wood = M('#6a4727'), slat = M('#3c2614'), rust = M('#6d3a20', { metalness: .4, roughness: .6 }), iron = M('#34383b', { metalness: .5, roughness: .5 }), red = M('#8c1c14', { metalness: .3, roughness: .5 }), bulb = M('#300', { emissive: '#ff2010', emissiveIntensity: 2.2 }), jar = [M('#5d7a3a', { roughness: .15, emissive: '#1c2a0c' }), M('#8a5a1c', { roughness: .15, emissive: '#2c1804' })];
+    const crate = (o, s, x, y, r) => { const c = G(); c.position.set(x, y + s / 2, .17); c.rotation.y = r; o.add(c); box(c, s, s, .3, wood, 0, 0, 0); for (const k of [-1, 1]) { box(c, s + .03, .07, .33, slat, 0, k * (s / 2 - .035), 0); box(c, .07, s, .33, slat, k * (s / 2 - .035), 0, 0); } box(c, s * 1.2, .06, .32, slat, 0, 0, 0, .78); };
+    return {
+      hung: [
+        () => { const o = G(); crate(o, .62, -.33, 0, .06); crate(o, .5, .3, 0, -.12); crate(o, .46, -.24, .63, -.1); return o; },
+        () => { const o = G(); for (const x of [-.32, .24]) { put(o, cyl(.23, .78, 16), x < 0 ? rust : iron, x, .39, .1); for (const y of [.06, .27, .51, .74]) put(o, ring(.235, .014, 20), dark, x, y, .1, Math.PI / 2); } return o; },
+        () => { const o = G(); box(o, .5, .72, .14, iron, 0, 1.5, .07); box(o, .42, .62, .02, M('#454a4c', { metalness: .5 }), .03, 1.5, .15); put(o, new THREE.SphereGeometry(.035, 10, 8), bulb, -.14, 1.74, .17); put(o, cyl(.025, 1.2, 8), dark, 0, 2.46, .04); put(o, cyl(.025, 1.14, 8), dark, .13, .57, .04); return o; },
+        () => { const o = G(); put(o, cyl(.07, H, 12), rust, 0, H / 2, .12); for (const y of [.5, 1.9]) put(o, cyl(.1, .08, 12), iron, 0, y, .12); put(o, ring(.15, .02), red, 0, 1.25, .26); for (const r of [0, 1.05, 2.1]) box(o, .3, .025, .02, red, 0, 1.25, .26, r); put(o, cyl(.02, .16, 8), iron, 0, 1.25, .2, Math.PI / 2); return o; },
+        () => { const o = G(); for (const y of [.95, 1.5]) { box(o, 1.3, .04, .24, slat, 0, y, .12); for (const x of [-.5, .5]) box(o, .04, .16, .2, iron, x, y - .1, .1); for (let k = 0; k < 5; k++) if (rand() < .75) { const h = .14 + rand() * .12, x = -.5 + k * .25; put(o, cyl(.055, h, 10), jar[k % 2], x, y + .02 + h / 2, .12); put(o, cyl(.058, .025, 10), iron, x, y + .03 + h, .12); } } return o; },
+      ],
+      along(p) { put(p, cyl(.075, T, 10), rust, 0, H - .22, .14, 0, 0, Math.PI / 2); put(p, cyl(.035, T, 8), iron, 0, H - .42, .09, 0, 0, Math.PI / 2); put(p, cyl(.1, .07, 12), iron, 0, H - .22, .14, 0, 0, Math.PI / 2); },
+      arch(p) { for (const s of [-1, 1]) { box(p, .16, H, .2, slat, s * (T / 2 - .08), H / 2, 0); box(p, .09, .62, .12, slat, s * (T / 2 - .32), H - .42, 0, s * .8); } box(p, T, .2, .22, slat, 0, H - .1, 0); },
+      puddle: M('#0b0d10', { roughness: .04, metalness: .2 }),
+    };
+  }
+  if (kind === 'tile') {
+    const steel = M('#56665f', { metalness: .35, roughness: .5 }), steel2 = M('#42524c', { metalness: .35, roughness: .5 }), china = M('#b9bfae', { roughness: .25 }), glass = M('#26332f', { metalness: .6, roughness: .08, emissive: '#0c1512' }), cork = M('#5a4326'), pages = [M('#b9b08c'), M('#a59a74'), M('#c4bda0')], chrome = M('#7d8583', { metalness: .7, roughness: .3 }), blood = M('#4d080a', { roughness: .3 });
+    return {
+      hung: [
+        () => { const o = G(); for (let k = 0; k < 3; k++) { const x = (k - 1) * .42, open = rand() < .3; box(o, .41, 1.95, .24, open ? dark : k % 2 ? steel : steel2, x, .975, .12); const d = G(); d.position.set(x - .2, .975, .25); d.rotation.y = open ? -.7 : 0; o.add(d); box(d, .39, 1.9, .02, k % 2 ? steel2 : steel, .2, 0, 0); for (let v = 0; v < 4; v++) box(d, .2, .018, .01, dark, .2, .72 - v * .05, .014); box(d, .03, .12, .03, chrome, .34, 0, .02); } return o; },
+        () => { const o = G(); box(o, .62, .16, .3, china, 0, .84, .15); box(o, .48, .02, .2, dark, 0, .925, .16); put(o, cyl(.035, .8, 8), chrome, 0, .4, .1); put(o, cyl(.015, .16, 8), chrome, 0, 1.02, .08); put(o, cyl(.013, .12, 8), chrome, 0, 1.09, .13, Math.PI / 2); box(o, .64, .8, .03, chrome, 0, 1.68, .015); box(o, .58, .74, .02, glass, 0, 1.68, .026); for (const [l, r, x, y] of [[.4, .7, -.05, 1.7], [.3, -.4, .1, 1.78], [.25, 1.6, .02, 1.55]]) box(o, l, .006, .004, china, x, y, .038, r); box(o, .05, .3, .01, blood, .2, .78, .302); return o; },
+        () => { const o = G(); for (let k = 0; k < 9; k++) box(o, .075, .62, .1, china, (k - 4) * .095, .48, .1); for (const y of [.24, .72]) put(o, cyl(.022, .95, 8), chrome, 0, y, .1, 0, 0, Math.PI / 2); return o; },
+        () => { const o = G(); box(o, 1.25, .82, .04, cork, 0, 1.6, .02); for (const [w, h, x, y] of [[1.31, .05, 0, 2.02], [1.31, .05, 0, 1.18]]) box(o, w, h, .06, steel2, x, y, .03); for (const x of [-.64, .64]) box(o, .05, .86, .06, steel2, x, 1.6, .03); for (let k = 0; k < 6; k++) box(o, .2 + rand() * .08, .26, .006, pages[k % 3], -.44 + k % 3 * .42 + rand() * .1, 1.42 + (k / 3 | 0) * .38, .045 + k * .002, rand() * .5 - .25); return o; },
+      ],
+      along(p) { box(p, T, .05, .22, steel2, 0, H - .3, .13); box(p, T, .1, .02, steel2, 0, H - .26, .24); for (const [r, z] of [[.028, .1], [.02, .16]]) put(p, cyl(r, T, 7), dark, 0, H - .24, z, 0, 0, Math.PI / 2); if (rand() < .35) for (let k = 0; k < 3; k++) { const h = .3 + rand() * .7; put(p, cyl(.009, h, 5), dark, rand() * .3, H - .3 - h / 2, .22, rand() * .1, 0, rand() * .24 - .12); } },
+      arch(p) { for (const s of [-1, 1]) box(p, .09, H, .24, steel2, s * (T / 2 - .045), H / 2, 0); box(p, T, .28, .24, steel2, 0, H - .14, 0); },
+      puddle: M('#0a1410', { roughness: .03, metalness: .25 }),
+    };
+  }
+  const bone = M('#b8a884', { roughness: .6 }), meat = M('#7d1d1f', { roughness: .3 }), lip = M('#a03234', { roughness: .25 }), gut = M('#4d1016', { roughness: .3 });
+  const cord = (pts, r, m) => new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts.map(q => new THREE.Vector3(...q))), 14, r, 7), m);
+  const e = document.createElement('canvas'); e.width = e.height = 128; { const g = e.getContext('2d'); g.fillStyle = '#d9cfae'; g.fillRect(0, 0, 128, 128); g.strokeStyle = '#a31c1c'; for (let i = 0; i < 26; i++) { g.beginPath(); g.moveTo(rand() * 128, rand() * 128); g.lineTo(rand() * 128, rand() * 128); g.globalAlpha = .4; g.stroke(); } g.globalAlpha = 1; for (const [r, col] of [[24, '#3a1206'], [21, '#d08a10'], [10, '#050202']]) { g.fillStyle = col; g.beginPath(); g.ellipse(32, 64, r / 2, r, 0, 0, 7); g.fill(); } }   // u=.25 הוא הכיוון של z
+  const eyeM = M('#fff', { map: tex(e, 1), roughness: .08, emissive: '#fff', emissiveIntensity: .12 }); eyeM.emissiveMap = eyeM.map;
+  return {
+    hung: [
+      () => { const o = G(); for (const [x, y, r] of [[-.28, 1.75, .2], [.22, 1.52, .15], [.12, 1.98, .11]]) { const b = put(o, new THREE.SphereGeometry(r, 20, 14), eyeM, x, y, .02); b.userData.live = true; b.userData.eye = true; put(o, ring(r * 1.02, r * .3, 20), lip, x, y, .03); } return o; },
+      () => { const o = G(); put(o, new THREE.SphereGeometry(1, 18, 12), dark, 0, 1.4, -.02).scale.set(.46, .3, .1); const l = put(o, ring(1, .16, 26), lip, 0, 1.4, .03); l.scale.set(.47, .31, .5); for (let k = 0; k < 9; k++) for (const s of [-1, 1]) { const x = (k - 4) * .092, h = .13 + rand() * .06; put(o, new THREE.ConeGeometry(.036, h, 6), bone, x, 1.4 + s * (.29 * Math.sqrt(1 - (x / .46) ** 2) - h / 2), .07, 0, 0, s > 0 ? Math.PI : 0); } return o; },
+      () => { const o = G(); for (let k = 0; k < 4; k++) { const x = -.6 + k * .4; o.add(cord([[x, 0, .02], [x + rand() * .3 - .15, .8, .1 + rand() * .06], [x + rand() * .4 - .2, 1.7, .05], [x + rand() * .3, 2.4, .13], [x, H, .02]], .045 + rand() * .035, k % 2 ? meat : gut)); } return o; },
+      () => { const o = G(); for (let k = 0; k < 7; k++) { const r = .1 + rand() * .15; put(o, new THREE.SphereGeometry(r, 14, 10), k % 2 ? meat : gut, rand() * 1.1 - .55, r * .7 + rand() * .5, .02); } return o; },
+    ],
+    along(p) { for (let k = 0; k < 3; k++) { const h = .2 + rand() * .55; put(p, new THREE.ConeGeometry(.05, h, 7), k % 2 ? meat : gut, rand() * T - T / 2, H - h / 2, .15 + rand() * .5, Math.PI); } },
+    arch(p) { for (const s of [-1, 1]) { const o = cord([[s * T / 2, .1, 0], [s * (T / 2 - .1), 1.2, .02], [s * (T / 2 - .2), 2.1, 0], [s * .72, 2.8, 0], [0, H - .06, 0]], .07, bone); o.castShadow = true; p.add(o); } },
+    puddle: M('#3d0305', { roughness: .05 }),
+  };
+}
+/* מפזר חפצים על הקירות, צינורות לאורך התקרה, קורות במסדרונות ושלוליות */
+function furnish(kind, group, faces, hang, g) {
+  const house = kind === 'house', F = house ? furniture() : props(kind), n = Math.round(faces.length * .3);
+  if (house) {                                              // קורות עץ גם בבית
+    const beam = new THREE.MeshStandardMaterial({ color: '#2a1a10', roughness: .9 }); F.puddle = new THREE.MeshStandardMaterial({ color: '#1a120a', roughness: .15 });
+    F.arch = p => { lump(p, T, .2, .2, beam, 0, H - .1, 0); for (const s of [-1, 1]) lump(p, .08, H, .16, beam, s * (T / 2 - .04), H / 2, 0); };
+  }
+  if (F.along) for (const [x, y, a, b] of faces) if (a > 0 || b > 0) { const p = new THREE.Group(); p.position.set(mid(x) + a * T / 2, 0, mid(y) + b * T / 2); p.rotation.y = Math.atan2(a, b); group.add(p); F.along(p); }
   for (let i = 0; i < n; i++) {
     const f = faces.splice(rand() * faces.length | 0, 1)[0], kind = i % 3;
-    if (kind === 0) hang(F.window(), f, 1.75, 0);
+    if (!house) hang(F.hung[i % F.hung.length](), f, 0, 0);
+    else if (kind === 0) hang(F.window(), f, 1.75, 0);
     else if (kind === 1) { const o = F.picture(); hang(o, f, 1.75, 0); o.rotation.z = (rand() - .5) * .7; }
     else hang(F.dresser(), f, 0, 0);
   }
-  g.forEach((r, y) => r.forEach((v, x) => { if (!v && rand() < .22) F.rubble(group, mid(x), mid(y)); }));
+  Object.assign(F.puddle, { transparent: true, depthWrite: false, alphaMap: splatTex, polygonOffset: true, polygonOffsetFactor: -2 });
+  g.forEach((r, y) => r.forEach((v, x) => {
+    if (v) return; if (house && rand() < .22) F.rubble(group, mid(x), mid(y));
+    if (rand() < .13) { const s = .8 + rand() * 1.3, p = new THREE.Mesh(new THREE.PlaneGeometry(s, s), F.puddle); p.rotation.set(-Math.PI / 2, 0, rand() * 6); p.position.set(mid(x) + rand() * .6 - .3, .006, mid(y) + rand() * .6 - .3); p.receiveShadow = true; group.add(p); }
+    const across = wallAt(x - 1, y) && wallAt(x + 1, y) && wallAt(x - 1, y + 1) && wallAt(x + 1, y + 1) && !wallAt(x, y + 1), down = wallAt(x, y - 1) && wallAt(x, y + 1) && wallAt(x + 1, y - 1) && wallAt(x + 1, y + 1) && !wallAt(x + 1, y);
+    if ((across || down) && rand() < .42) { const p = new THREE.Group(); p.position.set(mid(x) + (down ? T / 2 : 0), 0, mid(y) + (across ? T / 2 : 0)); p.rotation.y = down ? Math.PI / 2 : 0; group.add(p); F.arch(p); W.arches.push(p); }
+  }));
+  W.eyes = []; group.traverse(o => { if (o.userData.eye) W.eyes.push(o); });
+}
+/* צל רך איפה שהרצפה והתקרה פוגשות קיר */
+function shadeEdges(group, g) {
+  const s = 24, c = document.createElement('canvas'); c.width = W.M * s; c.height = W.N * s; const q = c.getContext('2d');
+  g.forEach((r, y) => r.forEach((v, x) => {
+    if (v) { q.fillStyle = 'rgba(0,0,0,.8)'; q.fillRect(x * s, y * s, s, s); return; }
+    for (const [a, b] of DIRS) if (wallAt(x + a, y + b)) { const x0 = (x + .5 + a / 2) * s, y0 = (y + .5 + b / 2) * s, t = q.createLinearGradient(x0, y0, x0 - a * s * .4, y0 - b * s * .4); t.addColorStop(0, 'rgba(0,0,0,.62)'); t.addColorStop(.4, 'rgba(0,0,0,.2)'); t.addColorStop(1, 'transparent'); q.fillStyle = t; q.fillRect(x * s, y * s, s, s); }
+  }));
+  const m = new THREE.MeshBasicMaterial({ map: new THREE.CanvasTexture(c), transparent: true, depthWrite: false, fog: false, polygonOffset: true, polygonOffsetFactor: -1 });
+  for (const [h, rot] of [[.004, -Math.PI / 2], [H - .004, Math.PI / 2]]) { const p = new THREE.Mesh(new THREE.PlaneGeometry(W.M * T, W.N * T), m); p.rotation.x = rot; p.position.set(W.M * T / 2, h, W.N * T / 2); p.userData.live = true; p.renderOrder = -1; if (rot > 0) { p.geometry.attributes.uv.array.forEach((_, i, a) => { if (i % 2) a[i] = 1 - a[i]; }); } group.add(p); }
 }
 function addKey(x, y) {
   const k = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#e0a526', metalness: .7, roughness: .3, emissive: '#c07a08', emissiveIntensity: .8 });
@@ -297,13 +421,15 @@ function addDoor(x, y, a, b) {                              // משבצת הקי
   const door = new THREE.Group(), px = mid(x) + a * T / 2, pz = mid(y) + b * T / 2;
   const steel = new THREE.MeshStandardMaterial({ color: '#35322e', metalness: .3, roughness: .55 }), frame = new THREE.MeshStandardMaterial({ color: '#15110f' });
   const box = (w, h, d, m, bx, by, bz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(bx, by, bz); door.add(o); return o; };
-  box(1.6, 2.5, .1, frame, 0, 1.25, .02); const beyond = new THREE.MeshBasicMaterial({ color: '#000', fog: false }); box(1.3, 2.3, .02, beyond, 0, 1.15, .07);
+  box(1.6, 2.5, .1, frame, 0, 1.25, .02); const beyond = new THREE.MeshBasicMaterial({ color: '#000', fog: false, map: nightTex }), out = new THREE.Mesh(new THREE.PlaneGeometry(1.3, 2.3), beyond); out.position.set(0, 1.15, .081); door.add(out);
+  const ray = new THREE.Mesh(new THREE.PlaneGeometry(1.25, 2.5), new THREE.MeshBasicMaterial({ color: '#7fa8e0', transparent: true, opacity: 0, map: softTex(32, 64, (u, v) => Math.sin(u * Math.PI) ** .7 * (1 - v) ** 1.4), blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); ray.rotation.x = -Math.PI / 2; ray.position.set(0, .02, 1.36); door.add(ray);
   const leaf = new THREE.Group(); leaf.position.set(-.65, 0, .1); door.add(leaf);
   lump(leaf, 1.3, 2.3, .08, steel, .65, 1.15, 0); for (const h of [.5, 1.15, 1.8]) lump(leaf, 1.2, .07, .03, frame, .65, h, .05);
   lump(leaf, .08, .25, .1, new THREE.MeshStandardMaterial({ color: '#c9a23a', metalness: .8, roughness: .3 }), 1.15, 1.1, .08);
   const sign = box(.8, .16, .1, new THREE.MeshStandardMaterial({ color: '#000', emissive: '#f00', emissiveIntensity: 2 }), 0, 2.68, .08);
+  for (const p of W.arches) if (Math.hypot(p.position.x - px, p.position.z - pz) < 2.6) p.visible = false;     // לא חוסמים את הדלת הנפתחת
   door.position.set(px, 0, pz); door.rotation.y = Math.atan2(a, b); door.userData.live = true; W.group.add(door);
-  W.door = { x: px + a * .5, z: pz + b * .5, px, pz, a, b, sign, leaf, beyond, tx: x + a, ty: y + b, seen: false };
+  W.door = { ray, x: px + a * .5, z: pz + b * .5, px, pz, a, b, sign, leaf, beyond, tx: x + a, ty: y + b, seen: false };
   doorLight.position.set(px + a * .8, 2.5, pz + b * .8); doorLight.color.set('#f00'); doorLight.intensity = 5;
 }
 
@@ -624,11 +750,18 @@ function lights() {
   near.forEach(([l], i) => {
     const s = clock + l.seed; let k = l.bad && !CALM ? (Math.sin(s * 23) + Math.sin(s * 7.3) + Math.sin(s * 1.9) > -.3 ? 1 : .08) : .9 + Math.sin(s * 9) * .06;
     if (O.mode === 'chase' && Math.hypot(l.x - O.x, l.z - O.z) < 6) k *= CALM ? .4 : rand() < .5 ? .1 : .7;
-    l.m.material.emissiveIntensity = k * 2.2; if (i < LAMPS) { const q = lampLights[i]; q.position.set(l.x, H - .35, l.z); q.color.set(W.L.lamp); q.intensity = k * 11 * clamp((Math.min(15, near[LAMPS]?.[1] ?? 15) - near[i][1]) / 2.5, 0, 1); }
+    l.m.material.emissiveIntensity = k * 2.2; if (i < LAMPS) { const q = lampLights[i]; q.position.set(l.x, H - .35, l.z); q.color.set(W.L.lamp); q.intensity = k * 11 * clamp((Math.min(15, near[LAMPS]?.[1] ?? 15) - near[i][1]) / 1.2, 0, 1); }
   });
   for (let i = near.length; i < 4; i++) lampLights[i].intensity = 0;
 }
+/* אבק שמרחף באלומת הפנס */
+const tmp = new THREE.Vector3(), motes = (() => {
+  const n = 420, p = new Float32Array(n * 3); for (let i = 0; i < n; i++) p.set([rand() * 18 - 9, rand() * H, rand() * 18 - 9], i * 3);
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+  const m = new THREE.Points(g, new THREE.PointsMaterial({ color: '#cdbb98', size: .02, map: glowTex, transparent: true, opacity: .4, depthWrite: false, blending: THREE.AdditiveBlending })); m.frustumCulled = false; m.visible = false; scene.add(m); return m;
+})();
 function draw(dt) {
+  if (state !== 'play') motes.visible = false;
   if (state === 'intro') return drawIntro();
   if (state === 'won') return drawWon(dt);
   if (state === 'dead') return drawDead(dt);
@@ -638,10 +771,12 @@ function draw(dt) {
   const b = P.bob * Math.PI, m = CALM ? 0 : P.moving; shake = Math.max(0, shake - dt * .5); const j = () => (rand() - .5) * shake * .25;
   cam.position.set(P.x + Math.cos(P.yaw) * Math.cos(b) * .03 * m + j(), EYE - Math.abs(Math.cos(b)) * .055 * m + j(), P.z - Math.sin(P.yaw) * Math.cos(b) * .03 * m);
   cam.rotation.set(P.pitch, P.yaw, Math.cos(b) * .005 * m);
-  torch.intensity = P.torch ? 40 * clamp(Math.hypot(O.x - P.x, O.z - P.z) / 8, .2, 1) * (rand() < .012 && !CALM ? .4 : 1) : 0; torch.color.set('#fff0d2'); torch.angle = .62; amb.intensity = P.torch ? 1.3 : 1.7;
+  torch.intensity = P.torch ? 40 * clamp(Math.hypot(O.x - P.x, O.z - P.z) / 8, .2, 1) * (rand() < .012 && !CALM ? .4 : 1) : 0; torch.color.set('#fff0d2'); torch.angle = .62; amb.intensity = P.torch ? 1.9 : 2.1;
   ohad.root.position.set(O.x, 0, O.z); ohad.root.rotation.y = O.yaw; ohad.animate(dt, O.speed, O.rage);
   ohad.root.visible = (O.x - P.x) * -Math.sin(P.yaw) + (O.z - P.z) * -Math.cos(P.yaw) > -1.5;      // מאחורי הגב לא מציירים אותו
   faceLight.position.set(O.x + Math.sin(O.yaw) * .9, 1.35, O.z + Math.cos(O.yaw) * .9); faceLight.intensity = .5 + O.rage * 1.6;
+  if (W.eyes) for (const e of W.eyes) if (Math.hypot(e.getWorldPosition(tmp).x - P.x, tmp.z - P.z) < 12) { e.lookAt(cam.position); e.rotation.x = clamp(e.rotation.x, -.5, .5); e.rotation.y = clamp(e.rotation.y, -.9, .9); }     // העיניים בקירות עוקבות אחריך
+  motes.visible = P.torch; motes.position.set(Math.round(P.x / 6) * 6, 0, Math.round(P.z / 6) * 6); motes.position.y = Math.sin(clock * .3) * .12; motes.rotation.y = Math.sin(clock * .07) * .05;
   lights();
 }
 const mouse = { x: 0, y: 0 }; addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; } });
@@ -667,8 +802,9 @@ function drawIntro() {
 function drawWon(dt) {                                      // הדלת נפתחת והאור נכנס
   wonT += dt; const D = W.door, tall = innerWidth < innerHeight, k = THREE.MathUtils.smoothstep(wonT, .1, 1.5), out = 2.35 - k * .35, side = tall ? 0 : .72;
   cam.position.set(D.px + D.a * out + D.b * side, tall ? 1.05 : 1.45, D.pz + D.b * out - D.a * side); cam.rotation.set(tall ? -.05 : 0, Math.atan2(D.a, D.b), 0);
-  D.leaf.rotation.y = -k * 1.9; D.beyond.color.setRGB(k * 1.6, k * 1.45, k * 1.1); doorLight.color.set('#ffe6b0'); doorLight.position.set(D.px + D.a * .7, 1.5, D.pz + D.b * .7); doorLight.intensity = k * 26;
-  D.sign.material.emissive.set('#0f4'); ohad.root.visible = false; faceLight.intensity = 0; torch.intensity = 5; amb.intensity = 1.4; lampLights.forEach(l => { l.intensity = 0; });
+  D.leaf.rotation.y = -k * 2.8; D.beyond.color.setScalar(k * 1.5); D.ray.material.opacity = k * .5; doorLight.color.set('#9dc2ff');
+  const zoom = .92 - k * .1; nightTex.repeat.set(zoom, zoom); nightTex.offset.set((1 - zoom) / 2 + (CALM ? 0 : Math.sin(wonT * .5) * .012), (1 - zoom) / 2); doorLight.position.set(D.px + D.a * .7, 1.5, D.pz + D.b * .7); doorLight.intensity = k * 13;
+  D.sign.material.emissive.set('#0f4'); ohad.root.visible = false; faceLight.intensity = 0; torch.intensity = 9; amb.intensity = 2; lampLights.forEach(l => { l.intensity = 0; });
 }
 function drawDead(dt) {                                     // אחרי התפיסה הוא נשאר ומסתכל
   const tall = innerWidth < innerHeight, to = [tall ? 0 : .8, tall ? 1.02 : 1.5, tall ? 3.1 : 2.25]; dieT += dt; const k = 1 - Math.exp(-(dieT - 1.9) * 2.5);

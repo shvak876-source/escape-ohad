@@ -47,8 +47,11 @@ const HAIRY = {
 
 /* העור צבוע מראש (img/skin.webp, נוצר ב-tools/make-skin.js מאותן נוסחאות), כי החישוב תקע טלפונים בזמן הטעינה */
 function skinTexture() {
-  const t = new THREE.Texture(), im = new Image(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4;
-  im.onload = () => { t.image = im; t.needsUpdate = true; }; im.src = 'img/skin.webp'; return t;
+  const c = document.createElement('canvas'); c.width = c.height = 2; const g = c.getContext('2d'); g.fillStyle = `rgb(${SKIN})`; g.fillRect(0, 0, 2, 2);   // צבע עור אחיד עד שהתמונה נטענת
+  const t = new THREE.Texture(c), im = new Image(); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; t.needsUpdate = true;
+  im.onload = () => { t.dispose(); t.image = im; t.needsUpdate = true; }; im.src = 'img/skin.webp';
+  if (location.protocol === 'file:' && !im.src.startsWith('data:')) im.onload = null;    // הדפדפן חוסם תמונות מקובץ מקומי שלא ארוז
+  return t;
 }
 
 function eyeTexture() {

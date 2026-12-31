@@ -51,7 +51,7 @@ function paint() {
   const b = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] }), save = (n, u) => fs.writeFileSync(path.join(root, 'img', n + '.webp'), Buffer.from(u.split(',')[1], 'base64'));
   const pg = await b.newPage({ viewport: { width: 720, height: 450 } }); await pg.goto('about:blank');
   for (const [n, u] of Object.entries(await pg.evaluate(paint))) save(n, u);
-  await pg.goto('file://' + path.join(root, 'index.html')); await pg.waitForTimeout(800);
+  require('child_process').execFileSync('python3', [path.join(root, 'build.py')]); await pg.goto('file://' + path.join(root, 'dist/escape-ohad.html')); await pg.waitForTimeout(800);
   for (let w = 0; w < 4; w++) {
     await pg.evaluate(w => {                                // בוחרים מסדרון ארוך, אוהד באמצע שלו
       const D = OHAD_DEBUG, i = w * 3 + 1; D.LEVELS[i].chase = .01; let best = null;
