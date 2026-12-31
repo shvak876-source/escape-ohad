@@ -222,7 +222,7 @@ function clearWorld() {
 function buildWorld(L, grid) {
   clearWorld();
   const g = grid || makeMaze(L.size), N = g.length, M = g[0].length, group = new THREE.Group(); scene.add(group);
-  W = { L, g, N, M, group, arches: [], walls: [], near: '', keys: [], lamps: [], got: 0, seen: g.map(r => new Uint8Array(r.length)), door: null, open: false };
+  W = { L, g, N, M, group, arches: [], walls: [], near: '', keys: [], lamps: [], got: 0, seen: g.map(r => new Uint8Array(r.length)), been: g.map(r => new Uint8Array(r.length)), door: null, open: false };
   scene.fog.color.set(L.fog); scene.background.set(L.fog);
 
   const house = L.wall === 'house', kinds = grid || house ? 3 : 2;
@@ -554,7 +554,7 @@ function updatePlayer(dt) {
     if (clock > lockedMsgAt) { lockedMsgAt = clock + 3; Sound.locked(); const n = W.keys.length - W.got; say(n === 1 ? 'נעול. חסר מפתח אחד' : `נעול. חסרים ${n} מפתחות`); }
   }
   // מה שרואים נכנס למפה
-  const px = tile(P.x), pz = tile(P.z), S = W.seen; S[pz][px] = 1;
+  const px = tile(P.x), pz = tile(P.z), S = W.seen; S[pz][px] = W.been[pz][px] = 1;
   for (const [a, b] of DIRS) for (let i = 1; i < 6; i++) { const x = px + a * i, y = pz + b * i; if (!S[y]) break; S[y][x] = 1; const p = S[y + a] && S[y + a][x + b] !== undefined, q = S[y - a] && S[y - a][x - b] !== undefined; if (p) S[y + a][x + b] = 1; if (q) S[y - a][x - b] = 1; if (wallAt(x, y)) break; }
   for (const k of W.keys) if (S[k.ty][k.tx]) k.seen = true;
   if (S[W.door.ty][W.door.tx]) W.door.seen = true;
@@ -562,13 +562,35 @@ function updatePlayer(dt) {
 
 let mapAt = 0;
 const mapCtx = $('map').getContext('2d');
+/* מפה שמסתובבת עם השחקן: למעלה זה תמיד קדימה. מה שהתגלה ונמצא מחוץ למפה מסומן בחץ על השוליים */
 function drawMap() {
-  const s = 300 / W.N, c = mapCtx; c.clearRect(0, 0, 300, 300);
-  W.seen.forEach((r, y) => r.forEach((v, x) => { if (v) { c.fillStyle = W.g[y][x] ? '#5a3a1c66' : '#24130acc'; c.fillRect(x * s, y * s, s + .5, s + .5); } }));
-  const dot = (x, z, col, r) => { c.fillStyle = col; c.beginPath(); c.arc(x / T * s, z / T * s, r, 0, 7); c.fill(); };
-  for (const k of W.keys) if (k.seen && !k.got) dot(k.x, k.z, '#ffc23a', 7);
-  if (W.door.seen) dot(W.door.x, W.door.z, W.open ? '#3f7' : '#e22', 9);
-  c.save(); c.translate(P.x / T * s, P.z / T * s); c.rotate(-P.yaw); c.fillStyle = '#fff'; c.beginPath(); c.moveTo(0, -12); c.lineTo(8, 9); c.lineTo(-8, 9); c.fill(); c.restore();
+  const c = mapCtx, s = 30, cx = 150, cy = 172, px = P.x / T, pz = P.z / T, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw), G = W.seen, open = (x, y) => G[y]?.[x] && !W.g[y][x];
+  c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 300, 300);
+  c.translate(cx, cy); c.rotate(P.yaw); c.scale(s, s); c.translate(-px, -pz);
+  const floor = new Path2D(), been = new Path2D(), ink = new Path2D(), x0 = Math.floor(px) - 8, y0 = Math.floor(pz) - 8;
+  for (let y = y0; y < y0 + 17; y++) for (let x = x0; x < x0 + 17; x++) if (open(x, y)) {
+    (W.been[y][x] ? been : floor).rect(x - .01, y - .01, 1.02, 1.02);
+    for (const [a, b] of DIRS) if (wallAt(x + a, y + b)) { const u = x + .5 + a / 2, v = y + .5 + b / 2; ink.moveTo(u - b / 2, v - a / 2); ink.lineTo(u + b / 2, v + a / 2); }
+  }
+  c.fillStyle = 'rgba(255,246,214,.5)'; c.fill(floor); c.fillStyle = 'rgba(122,72,28,.42)'; c.fill(been);
+  c.lineCap = 'round'; c.strokeStyle = '#2a1408'; c.lineWidth = .17; c.stroke(ink);
+  c.setTransform(1, 0, 0, 1, 0, 0);
+  const cone = c.createRadialGradient(cx, cy, 8, cx, cy, 105); cone.addColorStop(0, P.torch ? 'rgba(255,214,110,.75)' : 'transparent'); cone.addColorStop(1, 'transparent'); c.fillStyle = cone; c.beginPath(); c.moveTo(cx, cy); c.arc(cx, cy, 105, -Math.PI / 2 - .5, -Math.PI / 2 + .5); c.fill();
+  const fade = c.createRadialGradient(150, 150, 118, 150, 150, 168); fade.addColorStop(0, '#000'); fade.addColorStop(1, 'transparent'); c.globalCompositeOperation = 'destination-in'; c.fillStyle = fade; c.fillRect(0, 0, 300, 300); c.globalCompositeOperation = 'source-over';
+  const mark = (x, z, col, draw) => {
+    const dx = (x / T - px) * s, dz = (z / T - pz) * s, u = dx * cs - dz * sn, v = dx * sn + dz * cs, k = Math.min(1, 122 / Math.abs(u || 1), (v < 0 ? cy - 26 : 274 - cy) / Math.abs(v || 1));
+    c.save(); c.translate(cx + u * k, cy + v * k); c.lineJoin = 'round';
+    if (k < 1) { c.save(); c.rotate(Math.atan2(v, u)); c.fillStyle = col; c.strokeStyle = '#1c0c04'; c.lineWidth = 3; c.beginPath(); c.moveTo(27, 0); c.lineTo(16, -9); c.lineTo(16, 9); c.closePath(); c.stroke(); c.fill(); c.restore(); c.scale(.8, .8); }
+    draw(); c.restore();
+  };
+  for (const k of W.keys) if (k.seen && !k.got) mark(k.x, k.z, '#ffbe2e', () => {
+    for (const [col, w] of [['#1c0c04', 10], ['#ffbe2e', 5]]) { c.strokeStyle = col; c.lineWidth = w; c.beginPath(); c.arc(0, -7, 6, 0, 7); c.moveTo(0, 0); c.lineTo(0, 15); c.moveTo(0, 13); c.lineTo(6, 13); c.moveTo(0, 7); c.lineTo(5, 7); c.stroke(); }
+  });
+  if (W.door.seen) { const col = W.open ? '#25c552' : '#c8201c'; mark(W.door.x, W.door.z, col, () => {
+    if (W.open && !CALM) { c.strokeStyle = col; c.lineWidth = 3; c.globalAlpha = 1 - clock % 1; c.beginPath(); c.arc(0, 0, 14 + clock % 1 * 16, 0, 7); c.stroke(); c.globalAlpha = 1; }
+    c.fillStyle = col; c.strokeStyle = '#1c0c04'; c.lineWidth = 4; c.beginPath(); c.rect(-9, -14, 18, 28); c.stroke(); c.fill(); c.fillStyle = '#fff2c4'; c.beginPath(); c.arc(4, 1, 2.6, 0, 7); c.fill();
+  }); }
+  c.save(); c.translate(cx, cy); c.lineJoin = 'round'; c.fillStyle = '#fff'; c.strokeStyle = '#1c0c04'; c.lineWidth = 5; c.beginPath(); c.moveTo(0, -15); c.lineTo(11, 11); c.lineTo(0, 5); c.lineTo(-11, 11); c.closePath(); c.stroke(); c.fill(); c.restore();
 }
 
 function die() {
@@ -828,7 +850,7 @@ function update(dt) {
   creakAt -= dt; if (creakAt < 0) { creakAt = 7 + rand() * 14; Sound.creak(); }
   $('danger').style.opacity = clamp(1 - d / 9, 0, 1) * (O.mode === 'chase' ? .95 : .4);
   $('stamina').style.opacity = P.stamina < .99 ? 1 : 0; $('stamina').className = P.tired ? 'low' : ''; $('stamina').firstElementChild.style.width = P.stamina * 100 + '%';
-  if (clock > mapAt) { mapAt = clock + .08; drawMap(); }
+  if (clock > mapAt) { mapAt = clock + .03; drawMap(); }
 }
 let last = performance.now();
 function frame(now) {

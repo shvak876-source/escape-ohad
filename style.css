@@ -95,7 +95,7 @@ button:disabled{cursor:default}
 .side .big{margin:4px 0 8px}
 
 #hud{position:fixed;inset:0;pointer-events:none}
-#mapBox{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));width:min(176px,29vmin);padding:min(17px,2.8vmin);background:url(img/paper.webp) center/100% 100%;transform:rotate(-2deg);opacity:.86}
+#mapBox{position:absolute;top:max(10px,env(safe-area-inset-top));left:max(10px,env(safe-area-inset-left));width:clamp(132px,36vmin,210px);padding:clamp(9px,2.4vmin,15px);background:url(img/paper.webp) center/100% 100%;transform:rotate(-2deg);opacity:.93}
 #map{display:block;width:100%;height:auto}
 #keys{position:absolute;top:max(14px,env(safe-area-inset-top));right:max(18px,env(safe-area-inset-right));display:flex;align-items:center;gap:4px;font:400 26px/1 "Rubik Dirt",Heebo,sans-serif;color:#7dff9b;text-shadow:0 2px 6px #000;filter:drop-shadow(0 2px 4px #000)}
 #keys i{width:22px;height:44px;background:#0009;--k:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 22 44'%3E%3Cpath fill-rule='evenodd' d='M11 1a9 9 0 0 1 3 17.500V40l-3 3-3-3V18.500A9 9 0 0 1 11 1zm0 5a4 4 0 1 0 0 8 4 4 0 0 0 0-8zM14 29h6v4h-6zM14 35h4v4h-4z'/%3E%3C/svg%3E");-webkit-mask:var(--k) center/contain no-repeat;mask:var(--k) center/contain no-repeat;background:#e9dfc455}
