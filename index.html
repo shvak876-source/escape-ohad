@@ -10,10 +10,11 @@
 <canvas id="view" aria-label="המשחק"></canvas>
 <div id="danger"></div>
 <div id="flash"></div>
+<div id="film"></div>
 
 <section id="hud" hidden>
-  <canvas id="map" width="300" height="300"></canvas>
-  <div id="keys"></div>
+  <div id="mapBox"><canvas id="map" width="300" height="300"></canvas></div>
+  <div id="keys" role="img"></div>
   <div id="msg" role="status"></div>
   <div id="cross"></div>
   <div id="stamina"><i></i></div>
@@ -36,7 +37,7 @@
   </div>
 </main>
 
-<main id="name" class="screen shade" hidden>
+<main id="name" class="screen sheet" hidden>
   <form class="panel">
     <h2><label for="nameIn">איך קוראים לך?</label></h2>
     <input id="nameIn" maxlength="14" autocomplete="nickname" enterkeyhint="go">
@@ -46,7 +47,7 @@
   </form>
 </main>
 
-<main id="worlds" class="screen shade" hidden>
+<main id="worlds" class="screen worlds" hidden>
   <div class="panel wide">
     <h2>בחירת עולם</h2>
     <div id="worldList"></div>
@@ -54,7 +55,7 @@
   </div>
 </main>
 
-<main id="board" class="screen shade" hidden>
+<main id="board" class="screen sheet" hidden>
   <div class="panel">
     <h2>טבלת מובילים</h2>
     <p id="boardEmpty">עדיין אין תוצאות.</p>
@@ -63,7 +64,7 @@
   </div>
 </main>
 
-<main id="card" class="screen shade" hidden>
+<main id="card" class="screen sheet" hidden>
   <div class="panel">
     <h2 id="cardTitle"></h2>
     <p id="cardText"></p>

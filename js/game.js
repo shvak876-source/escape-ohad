@@ -196,7 +196,7 @@ function buildWorld(L, grid) {
 
   // מנורות תקרה מהבהבות
   g.forEach((r, y) => r.forEach((v, x) => {
-    if (v || x % 2 === 0 || y % 2 === 0 || (x + y * 3) % 6 !== 4) return;
+    if (grid || v || x % 2 === 0 || y % 2 === 0 || (x + y * 3) % 6 !== 4) return;
     const m = new THREE.Mesh(house ? new THREE.SphereGeometry(.09, 14, 10) : new THREE.BoxGeometry(.9, .06, .22), new THREE.MeshStandardMaterial({ color: '#222', emissive: L.lamp, emissiveIntensity: 1 }));
     m.position.set(mid(x), house ? H - .6 : H - .04, mid(y)); group.add(m);
     if (house) { const cord = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .5, 6), new THREE.MeshStandardMaterial({ color: '#111' })); cord.position.set(mid(x), H - .25, mid(y)); group.add(cord); } W.lamps.push({ m, x: mid(x), z: mid(y), seed: rand() * 99, bad: rand() < .45 });
@@ -214,29 +214,37 @@ function buildWorld(L, grid) {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.15), new THREE.MeshStandardMaterial({ map: tex(c, 1), transparent: true, roughness: .3, polygonOffset: true, polygonOffsetFactor: -2 }));
     hang(p, face, 1.65, .012);
   }
-  if (house) furnish(group, faces, hang, g);
+  if (house && !grid) furnish(group, faces, hang, g);
   return W;
 }
-function furnish(group, faces, hang, g) {                   // חלונות מסומרים, תמונות עקומות, שידות ושברי עץ
-  const M = (color, o) => new THREE.MeshStandardMaterial({ color, roughness: .9, ...o });
+const lump = (p, w, h, d, m, x, y, z, rot = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.z = rot; o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+function furniture() {                                      // הרהיטים של הבית הנטוש. כל פונקציה מחזירה פריט אחד
+  const M = (color, o) => new THREE.MeshStandardMaterial({ color, roughness: .9, ...o }), box = lump;
   const wood = M('#4b3220'), old = M('#2c1c12'), glass = M('#0a1018', { emissive: '#1d3048', emissiveIntensity: .7, roughness: .2 }), paper = M('#8b7c5a'), knob = M('#8a6a2a', { metalness: .6, roughness: .4 });
-  const box = (p, w, h, d, m, x, y, z, rot = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.z = rot; o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+  return {
+    glass,
+    window() {
+      const o = new THREE.Group(); box(o, 1.3, 1.3, .04, glass, 0, 0, .02); for (const s of [-1, 1]) { box(o, .11, 1.5, .1, old, s * .68, 0, .04); box(o, 1.47, .11, .1, old, 0, s * .7, .04); } box(o, .05, 1.3, .06, old, 0, 0, .04);
+      for (let k = 0; k < 3; k++) box(o, 1.75, .2, .04, wood, (rand() - .5) * .1, .42 - k * .42, .1 + k * .012, (rand() - .5) * .45); return o;
+    },
+    picture() { const o = new THREE.Group(); o.rotation.order = 'YXZ'; box(o, .62, .8, .05, old, 0, 0, .025); box(o, .48, .66, .02, paper, 0, 0, .055); return o; },
+    dresser() {
+      const o = new THREE.Group(); box(o, 1.15, .95, .26, wood, 0, .475, .13); box(o, 1.25, .06, .3, old, 0, .98, .15);
+      for (let k = 0; k < 3; k++) { const open = rand() < .35 ? .07 : 0; box(o, 1, .24, .03, old, 0, .2 + k * .28, .27 + open, open ? .06 : 0); for (const s of [-1, 1]) box(o, .05, .05, .03, knob, s * .28, .2 + k * .28, .3 + open); } return o;
+    },
+    rubble(p, x, z) { for (let k = 0; k < 3; k++) box(p, .5 + rand() * .7, .035, .11, wood, x + (rand() - .5) * 1.5, .02 + k * .012, z + (rand() - .5) * 1.5).rotation.set(0, rand() * 6, 0); },
+  };
+}
+function furnish(group, faces, hang, g) {                   // חלונות מסומרים, תמונות עקומות, שידות ושברי עץ
+  const F = furniture();
   const n = Math.min(faces.length, Math.round(faces.length * .3));
   for (let i = 0; i < n; i++) {
-    const f = faces.splice(rand() * faces.length | 0, 1)[0], o = new THREE.Group(), kind = i % 3;
-    if (kind === 0) {
-      box(o, 1.3, 1.3, .04, glass, 0, 0, .02); for (const s of [-1, 1]) { box(o, .11, 1.5, .1, old, s * .68, 0, .04); box(o, 1.47, .11, .1, old, 0, s * .7, .04); } box(o, .05, 1.3, .06, old, 0, 0, .04);
-      for (let k = 0; k < 3; k++) box(o, 1.75, .2, .04, wood, (rand() - .5) * .1, .42 - k * .42, .1 + k * .012, (rand() - .5) * .45);
-      hang(o, f, 1.75, 0);
-    } else if (kind === 1) {
-      o.rotation.order = 'YXZ'; box(o, .62, .8, .05, old, 0, 0, .025); box(o, .48, .66, .02, paper, 0, 0, .055); hang(o, f, 1.75, 0); o.rotation.z = (rand() - .5) * .7;
-    } else {
-      box(o, 1.15, .95, .26, wood, 0, .475, .13); box(o, 1.25, .06, .3, old, 0, .98, .15);
-      for (let k = 0; k < 3; k++) { const open = rand() < .35 ? .07 : 0; box(o, 1, .24, .03, old, 0, .2 + k * .28, .27 + open, open ? .06 : 0); for (const s of [-1, 1]) box(o, .05, .05, .03, knob, s * .28, .2 + k * .28, .3 + open); }
-      hang(o, f, 0, 0);
-    }
+    const f = faces.splice(rand() * faces.length | 0, 1)[0], kind = i % 3;
+    if (kind === 0) hang(F.window(), f, 1.75, 0);
+    else if (kind === 1) { const o = F.picture(); hang(o, f, 1.75, 0); o.rotation.z = (rand() - .5) * .7; }
+    else hang(F.dresser(), f, 0, 0);
   }
-  g.forEach((r, y) => r.forEach((v, x) => { if (!v && rand() < .22) for (let k = 0; k < 3; k++) box(group, .5 + rand() * .7, .035, .11, wood, mid(x) + (rand() - .5) * 1.5, .02 + k * .012, mid(y) + (rand() - .5) * 1.5).rotation.set(0, rand() * 6, 0); }));
+  g.forEach((r, y) => r.forEach((v, x) => { if (!v && rand() < .22) F.rubble(group, mid(x), mid(y)); }));
 }
 function addKey(x, y) {
   const k = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#e0a526', metalness: .7, roughness: .3, emissive: '#c07a08', emissiveIntensity: .8 });
@@ -251,23 +259,28 @@ function addDoor(x, y, a, b) {                              // משבצת הקי
   const door = new THREE.Group(), px = mid(x) + a * T / 2, pz = mid(y) + b * T / 2;
   const steel = new THREE.MeshStandardMaterial({ color: '#35322e', metalness: .3, roughness: .55 }), frame = new THREE.MeshStandardMaterial({ color: '#15110f' });
   const box = (w, h, d, m, bx, by, bz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(bx, by, bz); door.add(o); return o; };
-  box(1.6, 2.5, .1, frame, 0, 1.25, .02); const leaf = box(1.3, 2.3, .1, steel, 0, 1.15, .07);
-  for (const h of [.5, 1.15, 1.8]) box(1.2, .07, .03, frame, 0, h, .13); box(.08, .25, .1, new THREE.MeshStandardMaterial({ color: '#c9a23a', metalness: .8, roughness: .3 }), .5, 1.1, .16);
+  box(1.6, 2.5, .1, frame, 0, 1.25, .02); const beyond = new THREE.MeshBasicMaterial({ color: '#000', fog: false }); box(1.3, 2.3, .02, beyond, 0, 1.15, .07);
+  const leaf = new THREE.Group(); leaf.position.set(-.65, 0, .1); door.add(leaf);
+  lump(leaf, 1.3, 2.3, .08, steel, .65, 1.15, 0); for (const h of [.5, 1.15, 1.8]) lump(leaf, 1.2, .07, .03, frame, .65, h, .05);
+  lump(leaf, .08, .25, .1, new THREE.MeshStandardMaterial({ color: '#c9a23a', metalness: .8, roughness: .3 }), 1.15, 1.1, .08);
   const sign = box(.8, .16, .1, new THREE.MeshStandardMaterial({ color: '#000', emissive: '#f00', emissiveIntensity: 2 }), 0, 2.68, .08);
   door.position.set(px, 0, pz); door.rotation.y = Math.atan2(a, b); W.group.add(door);
-  W.door = { x: px + a * .5, z: pz + b * .5, sign, leaf, tx: x + a, ty: y + b, seen: false };
+  W.door = { x: px + a * .5, z: pz + b * .5, px, pz, a, b, sign, leaf, beyond, tx: x + a, ty: y + b, seen: false };
   doorLight.position.set(px + a * .8, 2.5, pz + b * .8); doorLight.color.set('#f00'); doorLight.intensity = 5;
 }
 
 // ---------- מצב משחק
 const P = { x: 0, z: 0, yaw: 0, pitch: 0, stamina: 1, tired: false, torch: true, bob: 0, moving: 0, running: false };
 const O = { x: 0, z: 0, node: null, mode: 'patrol', D: null, goal: null, lost: 0, wait: 0, yaw: 0, speed: 0, rage: 0, stepAt: 0, lastX: 0, lastZ: 0, look: 0 };
-let state = 'title', level = 0, clock = 0, spent = 0, dieT = 0, shake = 0, creakAt = 9, lockedMsgAt = 0, msgTimer = 0;
+let wonT = 0, state = 'title', level = 0, clock = 0, spent = 0, dieT = 0, shake = 0, creakAt = 9, lockedMsgAt = 0, msgTimer = 0;
 const keysDown = new Set(), stick = { x: 0, y: 0, id: null }; let touchRun = false;
 
 function say(t, ms = 2600) { $('msg').textContent = t; $('msg').style.opacity = 1; clearTimeout(msgTimer); msgTimer = setTimeout(() => $('msg').style.opacity = 0, ms); }
-function show(id) { for (const s of ['title', 'name', 'worlds', 'board', 'card']) $(s).hidden = s !== id; $('hud').hidden = ['title', 'die', 'won'].includes(state); $('touch').hidden = !(TOUCH && state === 'play'); }
-const showKeys = () => { $('keys').textContent = W.open ? 'הדלת פתוחה, רוץ!' : `מפתחות: ${W.got} מתוך ${W.keys.length}`; };
+function show(id) { if (state !== 'play') $('msg').style.opacity = 0; for (const s of ['title', 'name', 'worlds', 'board', 'card']) $(s).hidden = s !== id; $('hud').hidden = ['title', 'die', 'won', 'dead', 'intro'].includes(state); $('touch').hidden = !(TOUCH && state === 'play'); }
+const showKeys = () => {
+  const k = $('keys'); k.setAttribute('aria-label', `מפתחות: ${W.got} מתוך ${W.keys.length}`); k.replaceChildren(...W.keys.map((_, i) => { const e = document.createElement('i'); if (i < W.got) e.className = 'got'; return e; }));
+  if (W.open) { const b = document.createElement('b'); b.textContent = 'לדלת!'; k.append(b); }
+};
 
 function startLevel(i) {
   level = i; const L = LEVELS[i]; buildWorld(L);
@@ -384,7 +397,7 @@ function updatePlayer(dt) {
 const mapCtx = $('map').getContext('2d');
 function drawMap() {
   const s = 300 / W.N, c = mapCtx; c.clearRect(0, 0, 300, 300);
-  W.seen.forEach((r, y) => r.forEach((v, x) => { if (v) { c.fillStyle = W.g[y][x] ? '#e9dfc470' : '#0009'; c.fillRect(x * s, y * s, s + .5, s + .5); } }));
+  W.seen.forEach((r, y) => r.forEach((v, x) => { if (v) { c.fillStyle = W.g[y][x] ? '#5a3a1c66' : '#24130acc'; c.fillRect(x * s, y * s, s + .5, s + .5); } }));
   const dot = (x, z, col, r) => { c.fillStyle = col; c.beginPath(); c.arc(x / T * s, z / T * s, r, 0, 7); c.fill(); };
   for (const k of W.keys) if (k.seen && !k.got) dot(k.x, k.z, '#ffc23a', 7);
   if (W.door.seen) dot(W.door.x, W.door.z, W.open ? '#3f7' : '#e22', 9);
@@ -395,13 +408,13 @@ function die() {
   if (state !== 'play') return; state = 'die'; dieT = 0; keysDown.clear(); touchRun = false; Sound.quiet(); Sound.scream(); show(null); document.exitPointerLock?.();
 }
 function winLevel() {
-  state = 'won'; Sound.quiet(); Sound.win(); keysDown.clear(); document.exitPointerLock?.();
+  state = 'won'; wonT = 0; Sound.quiet(); Sound.win(); keysDown.clear(); document.exitPointerLock?.();
   const L = LEVELS[level], last = level === LEVELS.length - 1, next = WORLDS[L.world + 1];
   if (done < level + 1) store.set('done', done = level + 1);
   saveTime(level, spent);
-  if (last) card('ברחת מאוהד', `סיימת את כל העולמות. ובסוף התברר שהוא רדף אחריך רק כדי שתחזיר לו את המטען.`, 'לתפריט הראשי', toTitle, false);
-  else if (L.part === PER_WORLD - 1) card(`סיימת את עולם ${L.letter}`, `זמן: ${clockText(spent)}. עולם ${next.letter} פתוח: ${next.name}.`, `לעולם ${next.letter}`, () => intro(level + 1));
-  else card('ברחת!', `זמן: ${clockText(spent)}`, 'לשלב הבא', () => intro(level + 1));
+  if (last) card('ברחת מאוהד', `סיימת את כל העולמות. ובסוף התברר שהוא רדף אחריך רק כדי שתחזיר לו את המטען.`, 'לתפריט הראשי', toTitle, false, null, 'side');
+  else if (L.part === PER_WORLD - 1) card(`סיימת את עולם ${L.letter}`, `זמן: ${clockText(spent)}. עולם ${next.letter} פתוח: ${next.name}.`, `לעולם ${next.letter}`, () => intro(level + 1), true, null, 'side');
+  else card('ברחת!', `זמן: ${clockText(spent)}`, 'לשלב הבא', () => intro(level + 1), true, null, 'side');
 }
 
 // ---------- טבלת מובילים: מי שסיים יותר שלבים מוביל, ובתיקו קובע סך הזמנים הטובים
@@ -419,7 +432,7 @@ function drawBoard() {
 function drawWorlds() {
   $('worldList').replaceChildren(...WORLDS.map((w, i) => {
     const first = i * PER_WORLD, n = clamp(done - first, 0, PER_WORLD), b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('span');
-    b.disabled = done < first; b.style.setProperty('--w', w.a);
+    b.disabled = done < first; b.className = `w${i + 1}`;
     t.textContent = `עולם ${w.letter}: ${w.name}`; s.textContent = b.disabled ? `נעול. צריך לסיים את עולם ${WORLDS[i - 1].letter}` : n === PER_WORLD ? 'הושלם' : `שלב ${n + 1} מתוך ${PER_WORLD}`;
     b.append(t, s); b.onclick = () => { Sound.init(); Sound.ambience(true); intro(first + (n === PER_WORLD ? 0 : n)); }; return b;
   }));
@@ -427,12 +440,13 @@ function drawWorlds() {
 
 // ---------- מסכים
 let cardAct = null;
-function card(title, text, go, act, back = true, body) {
-  $('cardTitle').textContent = title; $('cardText').textContent = text; $('cardGo').textContent = go; cardAct = act; $('cardBack').hidden = !back;
-  $('cardBody').replaceChildren(...(body ? [body] : [])); show('card'); $('cardGo').focus();
+function card(title, text, go, act, back = true, body, kind = 'sheet') {   // sheet = דף נייר באמצע, side = טקסט בצד והסצנה גלויה
+  $('card').className = 'screen ' + kind; $('cardTitle').textContent = title; $('cardText').textContent = text; $('cardGo').textContent = go; cardAct = act; $('cardBack').hidden = !back;
+  $('cardBody').replaceChildren(...(body ? [body] : [])); show('card'); $('cardGo').focus({ preventScroll: true });
 }
 $('cardGo').onclick = () => { Sound.init(); Sound.click(); cardAct(); }; $('cardBack').onclick = () => toTitle();
-function intro(i) { const L = LEVELS[i]; state = 'intro'; startLevel(i); card(`עולם ${L.letter}: ${L.name}`, `שלב ${L.part + 1} מתוך ${PER_WORLD}`, 'להיכנס', enter); $('hud').hidden = true; }
+const photo = w => { const d = document.createElement('div'); d.className = `photo w${w + 1}`; return d; };
+function intro(i) { const L = LEVELS[i]; state = 'intro'; startLevel(i); card(`עולם ${L.letter}: ${L.name}`, `שלב ${L.part + 1} מתוך ${PER_WORLD}`, 'להיכנס', enter, true, photo(L.world)); $('hud').hidden = true; }
 function enter() {
   state = 'play'; show(null); Sound.init(); Sound.ambience(true); lockMouse();
   if (spent === 0) say(`צריך למצוא ${W.keys.length} מפתחות ולברוח דרך הדלת`, 4500);
@@ -450,9 +464,38 @@ function pause() {
   card('עצירה', 'אוהד מחכה. הוא טוב בזה.', 'להמשיך', enter, true, box);
 }
 
-const HALL = ['#######', '#.....#', '#.....#', '#.....#', '#.....#', '#.....#', '#.....#', '###.###', '###.###', '###.###'].map(r => Uint8Array.from(r, c => c === '#' ? 1 : 0));
+// ---------- החדר של התפריטים
+const ROOM = ['#######', '#.....#', '#.....#', '#.....#', '#######'].map(r => Uint8Array.from(r, c => c === '#' ? 1 : 0));
+const SPOT = { x: 8.1, z: 5.1 };                            // איפה אוהד עומד
+/* מיקום המצלמה בכל מסך: x, y, z, סיבוב. השורה השנייה למסך עומד */
+const VIEWS = {
+  title: [[9.35, 1.62, 7.5, 0], [8.1, 1.12, 8.05, 0]], name: [[9.85, 1.72, 7.0, .1], [8.85, 1.45, 7.5, .06]], worlds: [[10.6, 1.65, 8.4, -.42], [10.4, 1.6, 8.4, -.3]],
+  board: [[11.6, 1.7, 7.1, -.3], [11.4, 1.7, 7.6, -.2]], card: [[9.85, 1.72, 7.0, .1], [8.85, 1.45, 7.5, .06]],
+};
+let view = null, stage = null;
+const softTex = (w, h, fn) => { const c = document.createElement('canvas'); c.width = w; c.height = h; const g = c.getContext('2d'), im = g.createImageData(w, h); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const i = (y * w + x) * 4; im.data[i] = im.data[i + 1] = im.data[i + 2] = 255; im.data[i + 3] = 255 * fn(x / w, y / h); } g.putImageData(im, 0, 0); return new THREE.CanvasTexture(c); };
+function buildStage() {
+  buildWorld({ ...LEVELS[6], fog: '#05060a' }, ROOM); const g = W.group, F = furniture(), put = (o, x, y, z, ry, rz = 0) => { o.position.set(x, y, z); o.rotation.y = ry; o.rotation.z = rz; g.add(o); return o; }, back = T;
+  put(F.window(), 5.5, 1.8, back, 0); put(F.window(), 12.2, 1.8, back, 0); put(F.picture(), 9.9, 1.95, back, 0, .22); put(F.picture(), 14, 1.7, back, 0, -.16); put(F.dresser(), 9.9, 0, back, 0);
+  put(F.dresser(), 15.6, 0, 4.6, -Math.PI / 2); put(F.picture(), 15.6, 1.8, 6.6, -Math.PI / 2, .3); F.glass.emissive.set('#5f86c8'); F.glass.emissiveIntensity = 1.5;
+  for (const [x, z] of [[6, 4], [9.8, 4.3], [11.6, 5], [13.5, 6.2], [7, 6.4]]) F.rubble(g, x, z);
+  const beam = (geo, col, op, map) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); g.add(m); return m; };
+  const shaft = () => softTex(64, 64, (u, v) => Math.sin(u * Math.PI) ** 1.5 * (.6 + .4 * Math.sin(u * 23)) * (1 - v) * Math.min(1, v * 12));
+  for (const x of [5.5, 12.2]) for (let i = 0; i < 3; i++) { const m = beam(new THREE.PlaneGeometry(1.1, 3.6), '#6f97dc', .11, shaft()); m.position.set(x + (i - 1) * .25, 1.0, back + 1.35 + i * .12); m.rotation.set(-.85, 0, (i - 1) * .07); }
+  // נורה מתנדנדת עם אלומת אור
+  const lamp = new THREE.Group(); lamp.position.set(9.3, H, 4.1); g.add(lamp);
+  const cord = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .42, 6), new THREE.MeshStandardMaterial({ color: '#111' })); cord.position.y = -.21;
+  const shade = new THREE.Mesh(new THREE.ConeGeometry(.26, .17, 28, 1, true), new THREE.MeshStandardMaterial({ color: '#3a4038', metalness: .5, roughness: .5, side: THREE.DoubleSide })); shade.position.y = -.47;
+  const bulb = new THREE.Mesh(new THREE.SphereGeometry(.07, 16, 12), new THREE.MeshBasicMaterial({ color: '#ffe2ac', fog: false })); bulb.position.y = -.54; lamp.add(cord, shade, bulb);
+  const cone = beam(new THREE.CylinderGeometry(.2, 1.05, 2.5, 40, 1, true), '#ffc983', .16, softTex(4, 64, (u, v) => (1 - v) ** 1.6)); cone.position.y = -1.8; lamp.add(cone);
+  // אבק באוויר
+  const n = 260, dp = new Float32Array(n * 3); for (let i = 0; i < n; i++) dp.set([4 + rand() * 10, rand() * H, 3 + rand() * 4.6], i * 3);
+  const dg = new THREE.BufferGeometry(); dg.setAttribute('position', new THREE.BufferAttribute(dp, 3));
+  const dust = new THREE.Points(dg, new THREE.PointsMaterial({ color: '#ffe0b0', size: .022, map: glowTex, transparent: true, opacity: .55, depthWrite: false, blending: THREE.AdditiveBlending })); g.add(dust);
+  stage = { lamp, bulb, cone, dust };
+}
 function toTitle() {
-  state = 'title'; clearTimeout(msgTimer); Sound.quiet(); keysDown.clear(); buildWorld(LEVELS[0], HALL); W.lamps.forEach(l => W.group.remove(l.m)); W.lamps = []; doorLight.intensity = 0; $('danger').style.opacity = $('flash').style.opacity = 0;
+  state = 'title'; clearTimeout(msgTimer); Sound.quiet(); keysDown.clear(); buildStage(); view = null; $('danger').style.opacity = $('flash').style.opacity = 0;
   show('title');
 }
 const nameIn = $('nameIn'), toWorlds = () => { nameIn.blur(); drawWorlds(); show('worlds'); };
@@ -462,7 +505,7 @@ $('name').firstElementChild.onsubmit = e => { e.preventDefault(); player = nameI
 $('nameSkip').onclick = () => { player = ''; toWorlds(); };
 $('boardBtn').onclick = () => { drawBoard(); show('board'); };
 $('boardBack').onclick = $('worldsBack').onclick = () => show('title');
-$('helpBtn').onclick = () => card('איך משחקים', 'אוספים את כל המפתחות הזוהרים, מוצאים את הדלת ובורחים. אם אוהד תופס אותך, מתחילים את השלב מחדש.', 'הבנתי', toTitle, false, controlsList());
+$('helpBtn').onclick = () => card('איך משחקים', 'אוספים את כל המפתחות הזוהרים, מוצאים את הדלת ובורחים. אם אוהד תופס אותך, מתחילים את השלב מחדש.', 'הבנתי', () => show('title'), false, controlsList());
 
 // ---------- קלט
 let wasLocked = false;
@@ -501,6 +544,9 @@ function lights() {
   for (let i = near.length; i < 4; i++) lampLights[i].intensity = 0;
 }
 function draw(dt) {
+  if (state === 'intro') return drawIntro();
+  if (state === 'won') return drawWon(dt);
+  if (state === 'dead') return drawDead(dt);
   if (state === 'title') return drawTitle(dt);
   for (const k of W.keys) { k.o.rotation.y += dt * 1.8; k.o.position.y = 1.1 + Math.sin(clock * 2 + k.x) * .07; }
   if (state === 'die') return drawDeath(dt);
@@ -512,15 +558,36 @@ function draw(dt) {
   faceLight.position.set(O.x + Math.sin(O.yaw) * .9, 1.35, O.z + Math.cos(O.yaw) * .9); faceLight.intensity = .5 + O.rage * 1.6;
   lights();
 }
+const mouse = { x: 0, y: 0 }; addEventListener('pointermove', e => { if (e.pointerType === 'mouse') { mouse.x = e.clientX / innerWidth - .5; mouse.y = e.clientY / innerHeight - .5; } });
 function drawTitle(dt) {
-  const tall = innerWidth < innerHeight, cx = 3.5 * T, z = 13.2, a = clock * .25;
-  cam.position.set(cx + (tall ? 0 : .78) + Math.sin(a) * .06, 1.65 - (tall ? .5 : 0), z + (tall ? 2.9 : 2.1)); cam.rotation.set(tall ? -.02 : .06, 0, CALM ? 0 : Math.sin(a * 1.3) * .012);
-  ohad.root.visible = true; ohad.root.position.set(cx, 0, z); ohad.root.rotation.y = Math.sin(clock * .5) * .1 + (tall ? 0 : .3);
-  ohad.animate(dt, 0, .25 + .3 * Math.max(0, Math.sin(clock * .7)));
-  const off = !CALM && (Math.sin(clock * 1.3) + Math.sin(clock * 3.7) > 1.72);
-  amb.intensity = .5; torch.intensity = off ? 0 : 5; torch.color.set('#ffe2c4'); torch.angle = .9;
-  faceLight.position.set(cx + .1, .95, z + 1.3); faceLight.intensity = off ? .1 : 2.4;
-  lampLights.forEach((l, i) => { l.intensity = i || off ? 0 : 5; }); lampLights[0].color.set('#7fa0c8'); lampLights[0].position.set(cx - 1.3, 2.7, z - .9);
+  const tall = innerWidth < innerHeight, now = ['title', 'name', 'worlds', 'board', 'card'].find(s => !$(s).hidden), to = VIEWS[now][+tall];
+  if (!view || CALM) view = [...to]; else view.forEach((v, i) => { view[i] = lerp(v, to[i], 1 - Math.exp(-dt * 3.2)); });    // המצלמה גולשת ממסך למסך
+  const a = clock * .25, k = CALM ? 0 : 1;
+  cam.position.set(view[0] + k * (Math.sin(a) * .05 + mouse.x * .22), view[1] - k * mouse.y * .1, view[2]); cam.rotation.set(tall ? -.02 : .05, view[3] - k * mouse.x * .05, k * Math.sin(a * 1.3) * .01);
+  const { x, z } = SPOT, face = Math.atan2(cam.position.x - x, cam.position.z - z);
+  ohad.root.visible = true; ohad.root.position.set(x, 0, z); ohad.root.rotation.y = face * .75 + Math.sin(clock * .5) * .08;  // הוא עוקב אחרי המצלמה
+  ohad.animate(dt, 0, .2 + .35 * Math.max(0, Math.sin(clock * .7)));
+  const off = !CALM && Math.sin(clock * 1.3) + Math.sin(clock * 3.7) > 1.78, swing = k * Math.sin(clock * 1.25) * .16, S = stage, on = off ? .06 : 1;
+  S.lamp.rotation.z = swing; S.bulb.material.color.set(off ? '#4a2c14' : '#ffe2ac'); S.cone.material.opacity = .16 * on; S.dust.position.set(Math.sin(clock * .13) * .3, Math.sin(clock * .19) * .15, 0);
+  amb.intensity = .55; torch.intensity = 3.2 * on; torch.color.set('#ffd9b0'); torch.angle = .9;
+  lampLights[0].color.set('#ffb76a'); lampLights[0].position.set(9.2 + Math.sin(swing) * .6, H - .62, 5.5); lampLights[0].intensity = 13 * on;
+  lampLights[1].color.set('#6f9cff'); lampLights[1].position.set(5.9, 1.9, 3.5); lampLights[1].intensity = 9;
+  lampLights[2].color.set('#6f9cff'); lampLights[2].position.set(12.2, 1.8, 3.5); lampLights[2].intensity = 7; lampLights[3].intensity = 0; doorLight.intensity = 0;
+  faceLight.position.set(x + .3, .9, z + 1.3); faceLight.intensity = off ? 2.6 : 1.1;
+}
+function drawIntro() {
+  const y = P.yaw + (CALM ? 0 : Math.sin(clock * .3) * .12); cam.position.set(P.x, EYE, P.z); cam.rotation.set(0, y, 0); ohad.root.position.set(O.x, 0, O.z); torch.intensity = 26; torch.angle = .62; amb.intensity = 1.3; lights();
+}
+function drawWon(dt) {                                      // הדלת נפתחת והאור נכנס
+  wonT += dt; const D = W.door, tall = innerWidth < innerHeight, k = THREE.MathUtils.smoothstep(wonT, .1, 1.5), out = 2.35 - k * .35, side = tall ? 0 : .72;
+  cam.position.set(D.px + D.a * out + D.b * side, tall ? 1.05 : 1.45, D.pz + D.b * out - D.a * side); cam.rotation.set(tall ? -.05 : 0, Math.atan2(D.a, D.b), 0);
+  D.leaf.rotation.y = -k * 1.9; D.beyond.color.setRGB(k * 1.6, k * 1.45, k * 1.1); doorLight.color.set('#ffe6b0'); doorLight.position.set(D.px + D.a * .7, 1.5, D.pz + D.b * .7); doorLight.intensity = k * 26;
+  D.sign.material.emissive.set('#0f4'); ohad.root.visible = false; faceLight.intensity = 0; torch.intensity = 5; amb.intensity = 1.4; lampLights.forEach(l => { l.intensity = 0; });
+}
+function drawDead(dt) {                                     // אחרי התפיסה הוא נשאר ומסתכל
+  const tall = innerWidth < innerHeight, to = [tall ? 0 : .8, tall ? 1.02 : 1.5, tall ? 3.1 : 2.25]; dieT += dt; const k = 1 - Math.exp(-(dieT - 1.9) * 2.5);
+  cam.position.set(P.x + to[0] * k, lerp(EYE - .25, to[1], k), P.z + lerp(1.9, to[2], k)); cam.rotation.set(0, 0, CALM ? 0 : Math.sin(clock * .7) * .012);
+  ohad.root.rotation.y = tall ? 0 : .3; ohad.animate(dt, 0, .25 + .2 * Math.sin(clock * .9)); faceLight.position.set(P.x + .4, .8, P.z + 1.5); faceLight.intensity = 3.4 + Math.sin(clock * 5) * .3; amb.intensity = .35; $('danger').style.opacity = .6; $('flash').style.opacity = 0;
 }
 function drawDeath(dt) {
   dieT += dt; const k = Math.min(1, dieT / .16), tall = innerWidth < innerHeight, dist = lerp(3, tall ? 2.1 : 2.05, k) - Math.min(.16, dieT * .1), j = CALM ? .004 : .035;
@@ -528,7 +595,7 @@ function drawDeath(dt) {
   cam.position.set(P.x + (rand() - .5) * j, EYE - (tall ? .2 : .3) + (rand() - .5) * j, P.z + dist); cam.rotation.set(.06, 0, CALM ? 0 : Math.sin(dieT * 41) * .06);
   torch.intensity = 0; amb.intensity = 1; lampLights.forEach(l => l.intensity = 0); doorLight.intensity = 0; faceLight.position.set(P.x + .35, 1.05, P.z + dist + .1); faceLight.intensity = 5;
   W.group.visible = false; $('flash').style.opacity = CALM ? .15 : Math.max(0, .5 - dieT * 1.5); $('danger').style.opacity = 1;
-  if (dieT > 1.9) { state = 'dead'; ohad.root.visible = false; faceLight.intensity = 0; card('אוהד תפס אותך', pick(DEATHS), 'לנסות שוב', () => { startLevel(level); enter(); }); $('hud').hidden = true; }
+  if (dieT > 1.9) { state = 'dead'; card('אוהד תפס אותך', pick(DEATHS), 'לנסות שוב', () => { startLevel(level); enter(); }, true, null, 'side'); }
 }
 
 function update(dt) {
@@ -544,7 +611,7 @@ function update(dt) {
 let last = performance.now();
 function frame(now) {
   requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now;
-  if (['title', 'play', 'die'].includes(state)) { update(dt); draw(dt); }
+  if (state !== 'pause') { update(dt); draw(dt); }
   renderer.render(scene, cam);
 }
 

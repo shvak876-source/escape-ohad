@@ -8,6 +8,8 @@
 - **טבלת המובילים** נשמרת בדפדפן של כל מכשיר בנפרד.
 - **עולמות וקושי:** `WORLDS` ו-`LEVELS` בתחילת `js/game.js`.
 
+- **תמונות התפריטים:** `node tools/make-art.js` מייצר מחדש את `img`.
+
 | מקש | פעולה |
 | --- | --- |
 | WASD או חצים | הליכה |
@@ -16,4 +18,4 @@
 | F | פנס |
 | Esc | עצירה |
 
-ספריות: three.js (MIT), הגופנים Rubik Wet Paint ו-Heebo (OFL). הרישיונות נמצאים ב-`lib` וב-`fonts`.
+ספריות: three.js (MIT), הגופנים Rubik Wet Paint,‏ Rubik Dirt,‏ Amatic SC ו-Heebo (OFL). הרישיונות נמצאים ב-`lib` וב-`fonts`.

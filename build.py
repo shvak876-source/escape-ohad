@@ -2,7 +2,7 @@
 import base64, pathlib, re, sys
 root = pathlib.Path(__file__).parent
 read = lambda p: (root / p).read_text(encoding='utf-8')
-css = re.sub(r'url\((fonts/[^)]+)\)', lambda m: 'url(data:font/woff2;base64,' + base64.b64encode((root / m[1]).read_bytes()).decode() + ')', read('style.css'))
+css = re.sub(r'url\(((?:fonts|img)/[^)]+)\)', lambda m: 'url(data:' + ('font/woff2' if m[1].startswith('fonts') else 'image/webp') + ';base64,' + base64.b64encode((root / m[1]).read_bytes()).decode() + ')', read('style.css'))
 html = read('index.html').replace('<link rel="stylesheet" href="style.css">', '<style>' + css + '</style>')
 html = re.sub(r'<script src="([^"]+)"></script>', lambda m: '<script>' + read(m[1]).replace('</script', '<\\/script') + '</script>', html)
 out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'dist/escape-ohad.html')
