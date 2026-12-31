@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,viewport-fit=cover">
+<title>לברוח מאוהד</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="view" aria-label="המשחק"></canvas>
+<div id="danger"></div>
+<div id="flash"></div>
+
+<section id="hud" hidden>
+  <canvas id="map" width="300" height="300"></canvas>
+  <div id="keys"></div>
+  <div id="msg" role="status"></div>
+  <div id="cross"></div>
+  <div id="stamina"><i></i></div>
+</section>
+
+<section id="touch" hidden>
+  <div id="stick"><i></i></div>
+  <button id="tRun">ריצה</button>
+  <button id="tLight">פנס</button>
+  <button id="tPause">עצירה</button>
+</section>
+
+<main id="title" class="screen">
+  <div class="panel">
+    <h1>לברוח <br>מאוהד</h1>
+    <p>הראש שלו גדול. הסבלנות שלו קטנה.</p>
+    <button id="play" class="big">להתחיל לברוח</button>
+    <div id="levels" aria-label="בחירת שלב"></div>
+    <button id="lookBtn" class="link">לעצב את אוהד</button>
+    <button id="helpBtn" class="link">איך משחקים</button>
+  </div>
+</main>
+
+<main id="look" class="screen" hidden>
+  <div class="panel">
+    <h2>לעצב את אוהד</h2>
+    <div id="lookForm"></div>
+    <button id="lookDone" class="big">זה הוא!</button>
+  </div>
+</main>
+
+<main id="card" class="screen shade" hidden>
+  <div class="panel">
+    <h2 id="cardTitle"></h2>
+    <p id="cardText"></p>
+    <div id="cardBody"></div>
+    <button id="cardGo" class="big"></button>
+    <button id="cardBack" class="link">לתפריט הראשי</button>
+  </div>
+</main>
+
+<script src="lib/three.min.js"></script>
+<script src="js/ohad.js"></script>
+<script src="js/sound.js"></script>
+<script src="js/game.js"></script>
+</body>
+</html>

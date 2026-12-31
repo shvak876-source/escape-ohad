@@ -1,0 +1,9 @@
+"""אורז את המשחק לקובץ HTML אחד שאפשר לשלוח לחברים.  שימוש: python3 build.py [קובץ-יעד]"""
+import base64, pathlib, re, sys
+root = pathlib.Path(__file__).parent
+read = lambda p: (root / p).read_text(encoding='utf-8')
+css = re.sub(r'url\((fonts/[^)]+)\)', lambda m: 'url(data:font/woff2;base64,' + base64.b64encode((root / m[1]).read_bytes()).decode() + ')', read('style.css'))
+html = read('index.html').replace('<link rel="stylesheet" href="style.css">', '<style>' + css + '</style>')
+html = re.sub(r'<script src="([^"]+)"></script>', lambda m: '<script>' + read(m[1]).replace('</script', '<\\/script') + '</script>', html)
+out = pathlib.Path(sys.argv[1] if len(sys.argv) > 1 else 'dist/escape-ohad.html')
+out.parent.mkdir(parents=True, exist_ok=True); out.write_text(html, encoding='utf-8'); print(out, len(html) // 1024, 'KB')
