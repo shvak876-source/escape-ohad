@@ -133,6 +133,7 @@ button:disabled{cursor:default}
   #worldList b{font-size:24px}
 }
 @media(max-height:590px){
+  #card .panel{width:min(620px,100%)}#cardBody dl{gap:2px 14px;font-size:15px;line-height:1.35}
   .screen{padding-block:8px}
   #title .panel,.side .panel{width:min(340px,100%)}h1{font-size:64px}h2,.sheet h2{font-size:38px}p{margin:4px 0 8px;font-size:16px}
   .big{min-height:56px;font-size:22px;padding-block:6px 8px}.alt{min-height:50px;font-size:19px;margin-bottom:2px}

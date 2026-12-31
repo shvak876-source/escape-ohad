@@ -1,7 +1,7 @@
 'use strict';
 /* כל הסאונד מיוצר בקוד, בלי קבצים */
 const Sound = (() => {
-  let ac, master, noise, ohad, growlGain, chaseGain, ambGain, volume = .8, beatAt = 0;
+  let ac, master, noise, ohad, growlGain, chaseGain, ambGain, dread, volume = .8, beatAt = 0;
 
   function init() {
     if (ac) { ac.resume(); return; }
@@ -27,6 +27,10 @@ const Sound = (() => {
     const pulse = gain(.5, chaseGain), cf = filt('lowpass', 420, 6, pulse);
     osc('sawtooth', 55, cf); osc('sawtooth', 58.3, cf); osc('square', 5.2, gain(.5, pulse.gain));
     const hi = gain(.035, chaseGain); osc('sawtooth', 622, hi); osc('sawtooth', 659, hi, 20);
+
+    // מתח: כינורות צורמים ורועדים, שמתחזקים, עולים בטון ורועדים מהר יותר ככל שהוא מתקרב
+    const dg = gain(0, master), df = filt('lowpass', 500, 1.5, dg), shiver = gain(.65, df), rate = osc('sine', 5, gain(.35, shiver.gain));
+    dread = { gain: dg.gain, cut: df.frequency, rate: rate.frequency, pitch: [220, 233, 330, 349, 466].map((f, i) => osc('sawtooth', f, gain(.3, shiver), i * 5 - 10).detune) };
 
     // הנהמה של אוהד, ממוקמת במרחב
     ohad = ac.createPanner(); ohad.panningModel = 'HRTF'; ohad.distanceModel = 'exponential'; ohad.refDistance = 2; ohad.rolloffFactor = 1.5; ohad.connect(master);
@@ -54,18 +58,20 @@ const Sound = (() => {
     init, burst, tone,
     volume(v) { volume = v; if (ac) ramp(master.gain, v, .05); },
     ambience(on) { if (ac) ramp(ambGain.gain, on ? .5 : 0); },
-    quiet() { if (ac) { ramp(growlGain.gain, 0, .05); ramp(chaseGain.gain, 0, .1); } },
+    quiet() { if (ac) { ramp(growlGain.gain, 0, .05); ramp(chaseGain.gain, 0, .1); ramp(dread.gain, 0, .1); } },
     frame(cam, yaw, o, dist, chasing) {
       if (!ac) return;
       const l = ac.listener, fx = -Math.sin(yaw), fz = -Math.cos(yaw);
       if (l.positionX) { l.positionX.value = cam.x; l.positionY.value = cam.y; l.positionZ.value = cam.z; l.forwardX.value = fx; l.forwardY.value = 0; l.forwardZ.value = fz; }
       else { l.setPosition(cam.x, cam.y, cam.z); l.setOrientation(fx, 0, fz, 0, 1, 0); }
       if (ohad.positionX) { ohad.positionX.value = o.x; ohad.positionY.value = 1.7; ohad.positionZ.value = o.z; } else ohad.setPosition(o.x, 1.7, o.z);
-      ramp(growlGain.gain, chasing ? 2.4 : 1.1, .2); ramp(chaseGain.gain, chasing ? .3 : 0, chasing ? .15 : .9);
-      const near = Math.max(0, 1 - dist / 16);
+      ramp(growlGain.gain, chasing ? 2.4 : 1.1, .2); const near = Math.max(0, 1 - dist / 16);
+      ramp(chaseGain.gain, chasing ? .24 + near * .3 : 0, chasing ? .15 : .9);
+      ramp(dread.gain, near ** 1.5 * (chasing ? .34 : .24), .35); ramp(dread.cut, 450 + near ** 2 * 3200, .35); ramp(dread.rate, 4.5 + near * 9, .35); dread.pitch.forEach(p => ramp(p, near ** 2 * 260, .35));
       if (near > 0 && ac.currentTime > beatAt) { // דופק
         beatAt = ac.currentTime + 1.05 - near * .65;
         tone({ f: 62, f2: 38, vol: .15 + near * .6, dur: .16 }); tone({ f: 54, f2: 34, vol: .1 + near * .4, dur: .16, at: .17 });
+        burst({ f: 260, vol: near * .55, dur: .1 }); burst({ f: 200, vol: near * .4, dur: .1, at: .17 });       // נשמע גם ברמקול קטן של טלפון
       }
     },
     step(run) { burst({ f: run ? 520 : 340, vol: run ? .3 : .13, dur: .09 }); },
