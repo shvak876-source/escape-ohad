@@ -1,0 +1,7 @@
+{
+  "name": "escape-ohad",
+  "private": true,
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
+  }
+}

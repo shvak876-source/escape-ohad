@@ -23,7 +23,7 @@ const LEVELS = WORLDS.flatMap((w, i) => Array.from({ length: PER_WORLD }, (_, j)
 const GRAFFITI = ['אוהד היה כאן', 'אל תסתכל אחורה', 'הוא שומע אותך רץ', 'הראש לא עובר בדלת', 'תכבה את הפנס', 'למה הוא כזה גדול', 'רוץ', 'הוא רואה אותך'];
 const DEATHS = ['הדבר האחרון שראית היה מצח.', 'אוהד רק רצה חיבוק. חיבוק חזק מאוד.', 'רצת יפה. הראש שלו הגיע לפניו.', 'הוא אומר שזה היה תיקו.', 'לפחות עכשיו אתה יודע כמה הנחיריים שלו עמוקים.'];
 
-// ---------- שמירה
+// ---------- שמירה במכשיר
 const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('ohad-' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('ohad-' + k, JSON.stringify(v)); } catch { /* מצב פרטי */ } },
@@ -422,10 +422,26 @@ const clockText = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padSt
 function saveTime(i, t) {
   if (!player) return;
   const all = store.get('board', []); let me = all.find(e => e.name === player); if (!me) all.push(me = { name: player, times: {} });
-  me.times[i] = Math.min(me.times[i] ?? Infinity, t); store.set('board', all);
+  me.times[i] = Math.min(me.times[i] ?? Infinity, t); store.set('board', all); sendScores();
 }
-function drawBoard() {
-  const rows = store.get('board', []).map(e => { const t = Object.values(e.times); return { name: e.name, n: t.length, sum: t.reduce((a, b) => a + b, 0) }; }).sort((a, b) => b.n - a.n || a.sum - b.sum).slice(0, 10);
+/* הטבלה משותפת לכולם. התוצאות נשמרות קודם במכשיר, ומה שלא הצליח להישלח נשלח בפעם הבאה */
+const API = location.hostname === 'localhost' ? '/api/board' : 'https://escape-ohad.vercel.app/api/board';
+const ask = async (o = {}) => { const r = await fetch(API, { ...o, signal: AbortSignal.timeout(12000) }); if (!r.ok && !(o.method && r.status === 400)) throw new Error(r.status); return r.json(); };
+let sending = Promise.resolve();
+const sendScores = () => sending = sending.then(async () => {
+  for (const e of store.get('board', [])) {
+    const sent = store.get('sent', {}), sig = JSON.stringify(e.times); if (sent[e.name] === sig) continue;
+    await ask({ method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(e) }); store.set('sent', { ...sent, [e.name]: sig });
+  }
+}).catch(() => {});                                          // אין חיבור: ננסה שוב אחר כך
+async function openBoard() {
+  show('board'); $('boardTable').hidden = true; $('boardEmpty').hidden = false; $('boardEmpty').textContent = 'טוען...'; $('boardNote').hidden = true;
+  await sendScores();
+  try { drawBoard(await ask()); } catch { drawBoard(store.get('board', [])); $('boardNote').hidden = false; }
+}
+function drawBoard(list) {
+  $('boardEmpty').textContent = 'עדיין אין תוצאות.';
+  const rows = list.map(e => { const t = Object.values(e.times); return { name: e.name, n: t.length, sum: t.reduce((a, b) => a + b, 0) }; }).sort((a, b) => b.n - a.n || a.sum - b.sum).slice(0, 10);
   $('boardEmpty').hidden = rows.length > 0; $('boardTable').hidden = !rows.length;
   $('boardRows').replaceChildren(...rows.map((e, i) => { const tr = document.createElement('tr'); for (const v of [i + 1, e.name, e.n, clockText(e.sum)]) { const td = document.createElement('td'); td.textContent = v; tr.append(td); } return tr; }));
 }
@@ -510,7 +526,7 @@ nameIn.oninput = () => { $('nameGo').disabled = !nameIn.value.trim(); };
 $('play').onclick = () => { nameIn.value = store.get('name', ''); nameIn.oninput(); show('name'); nameIn.focus(); };
 $('name').firstElementChild.onsubmit = e => { e.preventDefault(); player = nameIn.value.trim(); if (!player) return; store.set('name', player); toWorlds(); };
 $('nameSkip').onclick = () => { player = ''; toWorlds(); };
-$('boardBtn').onclick = () => { drawBoard(); show('board'); };
+$('boardBtn').onclick = openBoard;
 $('boardBack').onclick = $('worldsBack').onclick = () => show('title');
 $('helpBtn').onclick = () => card('איך משחקים', 'אוספים את כל המפתחות הזוהרים, מוצאים את הדלת ובורחים. אם אוהד תופס אותך, מתחילים את השלב מחדש.', 'הבנתי', () => show('title'), false, controlsList());
 
