@@ -155,17 +155,17 @@ function buildOhad() {
     add(head, ball, dark, V(s * .058 + .008, -.255, nz + .1), [.03, .016, .045]);
   }
 
-  // ---- פה: שפתיים מלאות ושיניים עקומות
+  // ---- פה: שפתיים מלאות ושיניים ישרות
   const mouth = new THREE.Group(); mouth.position.copy(onFace(0, -.47, -.015)); mouth.rotation.x = .1; head.add(mouth);
   const lipM = mat('#b0605a', { roughness: .4 }), hole = add(mouth, ball, dark), lip = add(mouth, new THREE.TorusGeometry(1, .15, 14, 44), lipM);
   const tongue = add(mouth, ball, mat('#a3424a', { roughness: .3 }), null, [.12, .045, .06]), teeth = [new THREE.Group(), new THREE.Group()];
+  const toothM = mat('#e2dab4', { roughness: .3 });
   teeth.forEach((g, row) => {
     mouth.add(g);
     for (let i = 0; i < 6; i++) {
-      if (row && i === 1) continue;                          // שן חסרה
-      const x = (i - 2.5) * .062, h = (row ? .05 : .075) * (.8 + ((i * 37 + row * 13) % 10) / 22);
-      const t = add(g, new THREE.CapsuleGeometry(.026, h * .8, 4, 10), mat(['#d9cf9e', '#c4b272', '#e2dab4'][(i * 2 + row) % 3], { roughness: .3 }), V(x, (row ? 1 : -1) * h * .45, .035 - x * x * .9), [1, 1, .6]);
-      t.userData = { x, h, up: row ? -1 : 1 }; t.rotation.z = (((i * 53 + row * 29) % 11) - 5) * .045;
+      const x = (i - 2.5) * .056, h = row ? .052 : .072;
+      const t = add(g, new THREE.CapsuleGeometry(.0275, h * .8, 4, 10), toothM, V(x, (row ? 1 : -1) * h * .45, .035 - x * x * .9), [1, 1, .6]);
+      t.userData = { x, h: h * .8 + .055, up: row ? -1 : 1 };
     }
   });
 

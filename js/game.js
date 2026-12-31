@@ -432,9 +432,16 @@ function drawBoard() {
 function drawWorlds() {
   $('worldList').replaceChildren(...WORLDS.map((w, i) => {
     const first = i * PER_WORLD, n = clamp(done - first, 0, PER_WORLD), b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('span');
-    b.disabled = done < first; b.className = `w${i + 1}`;
-    t.textContent = `עולם ${w.letter}: ${w.name}`; s.textContent = b.disabled ? `נעול. צריך לסיים את עולם ${WORLDS[i - 1].letter}` : n === PER_WORLD ? 'הושלם' : `שלב ${n + 1} מתוך ${PER_WORLD}`;
-    b.append(t, s); b.onclick = () => { Sound.init(); Sound.ambience(true); intro(first + (n === PER_WORLD ? 0 : n)); }; return b;
+    const locked = done < first; b.className = `w${i + 1}` + (locked ? ' locked' : '');
+    t.textContent = `עולם ${w.letter}: ${w.name}`; s.textContent = locked ? `נעול. צריך לסיים את עולם ${WORLDS[i - 1].letter}` : n === PER_WORLD ? 'הושלם' : `שלב ${n + 1} מתוך ${PER_WORLD}`;
+    b.append(t, s); if (locked) b.setAttribute('aria-label', `${t.textContent}. ${s.textContent}`);
+    b.onclick = () => {
+      Sound.init();
+      if (locked) {                                          // המנעול רועד, ורק עכשיו כתוב שהעולם נעול
+        for (const o of $('worldList').children) o.classList.remove('told'); void b.offsetWidth; b.classList.add('told'); Sound.locked(); return;
+      }
+      Sound.ambience(true); intro(first + (n === PER_WORLD ? 0 : n));
+    }; return b;
   }));
 }
 
