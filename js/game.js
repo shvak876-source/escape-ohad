@@ -7,14 +7,19 @@ const WALK = 3, RUN = 5.2;
 const CALM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const TOUCH = matchMedia('(pointer: coarse)').matches;
 
-/* size = חדרים לכל צד. chase = מהירות המרדף (השחקן: הליכה 3, ריצה 5.2). sight = מרחק ראייה במטרים */
-const LEVELS = [
-  { name: 'המרתף', text: 'ירדת רגע להביא משהו מהמרתף. הדלת נטרקה. מישהו גדול נושם כאן, ורוב הנשימה באה מהראש.', size: 6, keys: 3, patrol: 1.7, chase: 3.2, sight: 11, wall: 'brick', a: '#5b3a2e', b: '#1d1310', floor: '#3b3530', fog: '#080504', lamp: '#ffb066' },
-  { name: 'בית הספר הנטוש', text: 'המסדרון של כיתה ט׳. אוהד עדיין כאן, והוא זוכר מי צחק.', size: 7, keys: 4, patrol: 1.9, chase: 3.7, sight: 12, wall: 'tile', a: '#6f7a5c', b: '#23271c', floor: '#46443a', fog: '#050703', lamp: '#d9ffb0' },
-  { name: 'בית החולים', text: 'הרופאים ניסו להקטין לו את הראש. זה לא עבד. הרופאים כבר לא כאן.', size: 8, keys: 5, patrol: 2.1, chase: 3.85, sight: 13, wall: 'tile', a: '#8c9a9b', b: '#2c1a1a', floor: '#565c5c', fog: '#040708', lamp: '#bfe8ff' },
-  { name: 'הביוב', text: 'רטוב, חשוך, ויש הד. הוא שומע אותך רץ.', size: 9, keys: 5, patrol: 2.3, chase: 4.05, sight: 13, wall: 'stone', a: '#3d4a3a', b: '#0c120b', floor: '#222b1e', fog: '#030603', lamp: '#8dff7a' },
-  { name: 'בתוך הראש של אוהד', text: 'מתברר שיש שם המון מקום. מצא את היציאה לפני שהוא ייזכר שאתה כאן.', size: 10, keys: 6, patrol: 2.5, chase: 4.2, sight: 14, wall: 'flesh', a: '#7a2b2b', b: '#2a0508', floor: '#4a1717', fog: '#0a0102', lamp: '#ff5040' },
+/* ארבעה עולמות, שלושה שלבים בכל אחד. הקושי עולה ברציפות מהשלב הראשון עד האחרון */
+const PER_WORLD = 3;
+const WORLDS = [
+  { letter: 'א', name: 'זה פה שם', wall: 'brick', a: '#5b3a2e', b: '#1d1310', floor: '#3b3530', fog: '#080504', lamp: '#ffb066' },
+  { letter: 'ב', name: 'מסיים כמה דברים', wall: 'tile', a: '#6f7a5c', b: '#23271c', floor: '#46443a', fog: '#050703', lamp: '#d9ffb0' },
+  { letter: 'ג', name: 'תשפצו פה', wall: 'house', a: '#7d7350', b: '#b3a78c', floor: '#4a3220', fog: '#070605', lamp: '#ffc98a' },
+  { letter: 'ד', name: 'מה איתך אח', wall: 'flesh', a: '#7a2b2b', b: '#2a0508', floor: '#4a1717', fog: '#0a0102', lamp: '#ff5040' },
 ];
+/* size = חדרים לכל צד. chase = מהירות המרדף (השחקן: הליכה 3, ריצה 5.2). sight = מרחק ראייה במטרים. tier = קושי 0 עד 4 */
+const LEVELS = WORLDS.flatMap((w, i) => Array.from({ length: PER_WORLD }, (_, j) => {
+  const k = (i * PER_WORLD + j) / (WORLDS.length * PER_WORLD - 1);
+  return { ...w, world: i, part: j, size: 6 + Math.round(k * 4), keys: 3 + Math.round(k * 3), patrol: lerp(1.7, 2.5, k), chase: lerp(3.2, 4.2, k), sight: lerp(11, 14, k), tier: k * 4 };
+}));
 const GRAFFITI = ['אוהד היה כאן', 'אל תסתכל אחורה', 'הוא שומע אותך רץ', 'הראש לא עובר בדלת', 'תכבה את הפנס', 'למה הוא כזה גדול', 'רוץ', 'הוא רואה אותך'];
 const DEATHS = ['הדבר האחרון שראית היה מצח.', 'אוהד רק רצה חיבוק. חיבוק חזק מאוד.', 'רצת יפה. הראש שלו הגיע לפניו.', 'הוא אומר שזה היה תיקו.', 'לפחות עכשיו אתה יודע כמה הנחיריים שלו עמוקים.'];
 
@@ -24,7 +29,8 @@ const store = {
   set(k, v) { try { localStorage.setItem('ohad-' + k, JSON.stringify(v)); } catch { /* מצב פרטי */ } },
 };
 let look = { ...DEFAULT_LOOK, ...store.get('look', {}) };
-let unlocked = clamp(store.get('unlocked', 1), 1, LEVELS.length), chosen = unlocked - 1;
+let done = clamp(store.get('done', 0), 0, LEVELS.length);   // כמה שלבים הושלמו ברצף
+let player = '';                                          // ריק = דילגו על השם
 let sens = store.get('sens', 1), volume = store.get('volume', .8); Sound.volume(volume);
 
 // ---------- תצוגה
@@ -64,7 +70,7 @@ function wallTexture(L) {
   };
   if (L.wall === 'brick') for (let r = 0; r < 12; r++) for (let i = -1; i < 6; i++) block(i * 102.4 + (r % 2) * 51, r * S / 12, 102.4, S / 12, 3);
   if (L.wall === 'tile') for (let r = 0; r < 10; r++) for (let i = 0; i < 8; i++) if (rand() > .05) block(i * 64, r * S / 10, 64, S / 10, 1.6);
-  if (L.wall === 'stone') for (let r = 0; r < 6; r++) { let x = -30; while (x < S) { const w = 80 + rand() * 90; block(x, r * S / 6, w, S / 6, 5); x += w; } }
+  if (L.wall === 'house') houseWall(g, q, S, shade, L.b);
   if (L.wall === 'flesh') for (let i = 0; i < 230; i++) {
     const x = rand() * S, y = rand() * S, r = 14 + rand() * 44;
     for (const [k, col] of [[g, shade(.5 + rand() * .8)], [q, `rgba(255,255,255,${.1 + rand() * .3})`]]) { k.lineWidth = 5 + rand() * 9; k.strokeStyle = col; k.beginPath(); k.arc(x, y, r, rand() * 6, rand() * 6 + 3); k.stroke(); }
@@ -76,6 +82,42 @@ function wallTexture(L) {
   }
   const dirt = g.createLinearGradient(0, 330, 0, S); dirt.addColorStop(0, 'transparent'); dirt.addColorStop(1, 'rgba(0,0,0,.75)'); g.fillStyle = dirt; g.fillRect(0, 0, S, S);
   return [c, b];
+}
+/* בית נטוש: טפט מתקלף, טיח שבור עם קרשים חשופים, וחיפוי עץ למטה */
+function houseWall(g, q, S, shade, plaster) {
+  const base = S * .7;
+  for (let x = 0; x < S; x += 32) { g.fillStyle = shade(x % 64 ? .82 : 1); g.fillRect(x, 0, 32, base); }
+  q.fillStyle = '#aaa'; q.fillRect(0, 0, S, base);
+  g.strokeStyle = 'rgba(50,20,15,.5)'; g.lineWidth = 2;
+  for (let y = 22, row = 0; y < base; y += 44, row++) for (let x = row % 2 ? 16 : 48; x < S; x += 64) { g.beginPath(); g.ellipse(x, y, 6, 13, 0, 0, 7); g.moveTo(x - 12, y); g.quadraticCurveTo(x, y + 17, x + 12, y); g.stroke(); }
+  const blob = (x, y, rx, ry) => { const p = new Path2D(); for (let i = 0; i <= 26; i++) { const a = i / 26 * 6.283, k = .72 + rand() * .5; p.lineTo(x + Math.cos(a) * rx * k, y + Math.sin(a) * ry * k); } p.closePath(); return p; };
+  for (let i = 0; i < 4; i++) {
+    const x = rand() * S, y = 30 + rand() * base * .7, rx = 35 + rand() * 60, ry = 45 + rand() * 75, torn = blob(x, y, rx, ry);
+    g.save(); g.shadowColor = '#000'; g.shadowBlur = 12; g.fillStyle = plaster; g.fill(torn); g.restore();
+    g.strokeStyle = 'rgba(230,220,190,.55)'; g.lineWidth = 3; g.stroke(torn); q.fillStyle = '#777'; q.fill(torn);
+    if (i < 2) {                                             // הטיח נפל ורואים קרשים
+      const hole = blob(x, y, rx * .62, ry * .62);
+      for (const [k, dark, wood] of [[g, '#0c0705', () => `hsl(27,32%,${17 + rand() * 9}%)`], [q, '#000', () => '#666']]) {
+        k.save(); k.clip(hole); k.fillStyle = dark; k.fillRect(0, 0, S, S); for (let b = y - ry; b < y + ry; b += 19) { k.fillStyle = wood(); k.fillRect(0, b, S, 13); } k.restore();
+      }
+    }
+  }
+  for (let x = 0; x < S; x += 64) {
+    g.fillStyle = `hsl(24,34%,${11 + rand() * 6}%)`; g.fillRect(x, base, 64, S - base); g.fillStyle = 'rgba(0,0,0,.7)'; g.fillRect(x, base, 3, S);
+    q.fillStyle = '#999'; q.fillRect(x + 3, base, 61, S);
+  }
+  for (const [y, h] of [[base - 6, 13], [S - 30, 30]]) { g.fillStyle = '#3a2517'; g.fillRect(0, y, S, h); q.fillStyle = '#eee'; q.fillRect(0, y, S, h); }
+}
+function woodTexture(col) {
+  const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
+  g.fillStyle = col; g.fillRect(0, 0, S, S);
+  for (let i = 0; i < 8; i++) {
+    const x = i * 64; g.fillStyle = `rgba(${rand() < .6 ? '0,0,0' : '255,220,170'},${rand() * .28})`; g.fillRect(x, 0, 64, S);
+    for (let k = 0; k < 16; k++) { g.fillStyle = `rgba(0,0,0,${rand() * .3})`; g.fillRect(x + rand() * 62, rand() * S * .6, 1 + rand() * 2, S * rand()); }
+    g.fillStyle = '#080402'; g.fillRect(x, 0, 4, S); g.fillRect(x, rand() * S, 64, 4);
+    if (rand() < .3) { const y = rand() * 400; g.beginPath(); g.moveTo(x + 4, y); g.lineTo(x + 62, y + 12); g.lineTo(x + 40, y + 50 + rand() * 40); g.lineTo(x + 8, y + 40); g.fill(); }
+  }
+  return c;
 }
 function floorTexture(col) {
   const S = 512, c = document.createElement('canvas'); c.width = c.height = S; const g = c.getContext('2d');
@@ -139,35 +181,64 @@ function buildWorld(L, grid) {
   W = { L, g, N, M, group, keys: [], lamps: [], got: 0, seen: g.map(r => new Uint8Array(r.length)), door: null, open: false };
   scene.fog.color.set(L.fog); scene.background.set(L.fog);
 
-  const [wc, wb] = wallTexture(L), wallM = new THREE.MeshStandardMaterial({ map: tex(wc, 1), bumpMap: tex(wb), bumpScale: 5, roughness: L.wall === 'flesh' ? .35 : L.wall === 'stone' ? .5 : .82 });
+  const house = L.wall === 'house', kinds = house ? 3 : 1;
   const spots = []; g.forEach((r, y) => r.forEach((v, x) => { if (v && DIRS.some(([a, b]) => g[y + b]?.[x + a] === 0)) spots.push([x, y]); }));
-  const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(T, H, T), wallM, spots.length), m4 = new THREE.Matrix4();
-  spots.forEach(([x, y], i) => walls.setMatrixAt(i, m4.makeTranslation(mid(x), H / 2, mid(y)))); walls.castShadow = walls.receiveShadow = true; group.add(walls);
-  const fc = floorTexture(L.floor), plane = (y, rot, k, rough) => {
+  for (let k = 0; k < kinds; k++) {                         // בבית הנטוש יש כמה סוגי קירות, כדי שלא יחזור אותו קרע
+    const part = spots.filter(([x, y]) => (x * 7 + y * 5) % kinds === k); if (!part.length) continue;
+    const [wc, wb] = wallTexture(L), wallM = new THREE.MeshStandardMaterial({ map: tex(wc, 1), bumpMap: tex(wb), bumpScale: 5, roughness: L.wall === 'flesh' ? .35 : .82 });
+    const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(T, H, T), wallM, part.length), m4 = new THREE.Matrix4();
+    part.forEach(([x, y], i) => walls.setMatrixAt(i, m4.makeTranslation(mid(x), H / 2, mid(y)))); walls.castShadow = walls.receiveShadow = true; group.add(walls);
+  }
+  const plane = (fc, y, rot, k, rough) => {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(M * T, N * T), new THREE.MeshStandardMaterial({ map: tex(fc, 1, M, N), bumpMap: tex(fc, 0, M, N), bumpScale: 2, color: k, roughness: rough }));
     p.rotation.x = rot; p.position.set(M * T / 2, y, N * T / 2); p.receiveShadow = true; group.add(p);
   };
-  plane(0, -Math.PI / 2, '#fff', L.wall === 'stone' ? .25 : .7); plane(H, Math.PI / 2, '#777', 1);
+  const fc = house ? woodTexture(L.floor) : floorTexture(L.floor);
+  plane(fc, 0, -Math.PI / 2, '#fff', .7); plane(house ? floorTexture('#6b6250') : fc, H, Math.PI / 2, '#777', 1);
 
   // מנורות תקרה מהבהבות
   g.forEach((r, y) => r.forEach((v, x) => {
     if (v || x % 2 === 0 || y % 2 === 0 || (x + y * 3) % 6 !== 4) return;
-    const m = new THREE.Mesh(new THREE.BoxGeometry(.9, .06, .22), new THREE.MeshStandardMaterial({ color: '#222', emissive: L.lamp, emissiveIntensity: 1 }));
-    m.position.set(mid(x), H - .04, mid(y)); group.add(m); W.lamps.push({ m, x: mid(x), z: mid(y), seed: rand() * 99, bad: rand() < .45 });
+    const m = new THREE.Mesh(house ? new THREE.SphereGeometry(.09, 14, 10) : new THREE.BoxGeometry(.9, .06, .22), new THREE.MeshStandardMaterial({ color: '#222', emissive: L.lamp, emissiveIntensity: 1 }));
+    m.position.set(mid(x), house ? H - .6 : H - .04, mid(y)); group.add(m);
+    if (house) { const cord = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .5, 6), new THREE.MeshStandardMaterial({ color: '#111' })); cord.position.set(mid(x), H - .25, mid(y)); group.add(cord); } W.lamps.push({ m, x: mid(x), z: mid(y), seed: rand() * 99, bad: rand() < .45 });
   }));
   // כתובות על הקירות
   const faces = []; spots.forEach(([x, y]) => DIRS.forEach(([a, b]) => { if (g[y + b]?.[x + a] === 0) faces.push([x, y, a, b]); }));
-  W.faces = faces;
+  W.decor = {};                                             // מה תלוי על כל קיר, כדי לפנות מקום לדלת
+  const hang = (o, [x, y, a, b], h, out) => { o.position.set(mid(x) + a * (T / 2 + out), h, mid(y) + b * (T / 2 + out)); o.rotation.y = Math.atan2(a, b); group.add(o); W.decor[[x, y, a, b]] = o; };
   if (!grid) for (const text of GRAFFITI) {
-    const i = rand() * faces.length | 0, [x, y, a, b] = faces.splice(i, 1)[0];
+    const face = faces.splice(rand() * faces.length | 0, 1)[0];
     const c = document.createElement('canvas'); c.width = 512; c.height = 256; const q = c.getContext('2d');
     q.direction = 'rtl'; q.textAlign = 'center'; q.textBaseline = 'middle'; q.fillStyle = '#8d0b10';
     let s = 110; do q.font = `${s -= 4}px "Wet Paint",sans-serif`; while (q.measureText(text).width > 490);
     q.fillText(text, 256, 120);
     const p = new THREE.Mesh(new THREE.PlaneGeometry(2.3, 1.15), new THREE.MeshStandardMaterial({ map: tex(c, 1), transparent: true, roughness: .3, polygonOffset: true, polygonOffsetFactor: -2 }));
-    p.position.set(mid(x) + a * (T / 2 + .012), 1.65, mid(y) + b * (T / 2 + .012)); p.rotation.y = Math.atan2(a, b); group.add(p);
+    hang(p, face, 1.65, .012);
   }
+  if (house) furnish(group, faces, hang, g);
   return W;
+}
+function furnish(group, faces, hang, g) {                   // חלונות מסומרים, תמונות עקומות, שידות ושברי עץ
+  const M = (color, o) => new THREE.MeshStandardMaterial({ color, roughness: .9, ...o });
+  const wood = M('#4b3220'), old = M('#2c1c12'), glass = M('#0a1018', { emissive: '#1d3048', emissiveIntensity: .7, roughness: .2 }), paper = M('#8b7c5a'), knob = M('#8a6a2a', { metalness: .6, roughness: .4 });
+  const box = (p, w, h, d, m, x, y, z, rot = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.z = rot; o.castShadow = o.receiveShadow = true; p.add(o); return o; };
+  const n = Math.min(faces.length, Math.round(faces.length * .3));
+  for (let i = 0; i < n; i++) {
+    const f = faces.splice(rand() * faces.length | 0, 1)[0], o = new THREE.Group(), kind = i % 3;
+    if (kind === 0) {
+      box(o, 1.3, 1.3, .04, glass, 0, 0, .02); for (const s of [-1, 1]) { box(o, .11, 1.5, .1, old, s * .68, 0, .04); box(o, 1.47, .11, .1, old, 0, s * .7, .04); } box(o, .05, 1.3, .06, old, 0, 0, .04);
+      for (let k = 0; k < 3; k++) box(o, 1.75, .2, .04, wood, (rand() - .5) * .1, .42 - k * .42, .1 + k * .012, (rand() - .5) * .45);
+      hang(o, f, 1.75, 0);
+    } else if (kind === 1) {
+      o.rotation.order = 'YXZ'; box(o, .62, .8, .05, old, 0, 0, .025); box(o, .48, .66, .02, paper, 0, 0, .055); hang(o, f, 1.75, 0); o.rotation.z = (rand() - .5) * .7;
+    } else {
+      box(o, 1.15, .95, .26, wood, 0, .475, .13); box(o, 1.25, .06, .3, old, 0, .98, .15);
+      for (let k = 0; k < 3; k++) { const open = rand() < .35 ? .07 : 0; box(o, 1, .24, .03, old, 0, .2 + k * .28, .27 + open, open ? .06 : 0); for (const s of [-1, 1]) box(o, .05, .05, .03, knob, s * .28, .2 + k * .28, .3 + open); }
+      hang(o, f, 0, 0);
+    }
+  }
+  g.forEach((r, y) => r.forEach((v, x) => { if (!v && rand() < .22) for (let k = 0; k < 3; k++) box(group, .5 + rand() * .7, .035, .11, wood, mid(x) + (rand() - .5) * 1.5, .02 + k * .012, mid(y) + (rand() - .5) * 1.5).rotation.set(0, rand() * 6, 0); }));
 }
 function addKey(x, y) {
   const k = new THREE.Group(), m = new THREE.MeshStandardMaterial({ color: '#e0a526', metalness: .7, roughness: .3, emissive: '#c07a08', emissiveIntensity: .8 });
@@ -178,6 +249,7 @@ function addKey(x, y) {
   k.position.set(mid(x), 1.1, mid(y)); W.group.add(k); W.keys.push({ o: k, x: k.position.x, z: k.position.z, tx: x, ty: y, seen: false });
 }
 function addDoor(x, y, a, b) {                              // משבצת הקיר והכיוון שאליו הדלת פונה
+  const hung = W.decor[[x, y, a, b]]; if (hung) hung.visible = false;
   const door = new THREE.Group(), px = mid(x) + a * T / 2, pz = mid(y) + b * T / 2;
   const steel = new THREE.MeshStandardMaterial({ color: '#35322e', metalness: .3, roughness: .55 }), frame = new THREE.MeshStandardMaterial({ color: '#15110f' });
   const box = (w, h, d, m, bx, by, bz) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(bx, by, bz); door.add(o); return o; };
@@ -196,7 +268,7 @@ let state = 'title', level = 0, clock = 0, spent = 0, dieT = 0, shake = 0, creak
 const keysDown = new Set(), stick = { x: 0, y: 0, id: null }; let touchRun = false;
 
 function say(t, ms = 2600) { $('msg').textContent = t; $('msg').style.opacity = 1; clearTimeout(msgTimer); msgTimer = setTimeout(() => $('msg').style.opacity = 0, ms); }
-function show(id) { for (const s of ['title', 'look', 'card']) $(s).hidden = s !== id; $('hud').hidden = state === 'title' || state === 'die'; $('touch').hidden = !(TOUCH && state === 'play'); }
+function show(id) { for (const s of ['title', 'name', 'worlds', 'board', 'look', 'card']) $(s).hidden = s !== id; $('hud').hidden = ['title', 'die', 'won'].includes(state); $('touch').hidden = !(TOUCH && state === 'play'); }
 const showKeys = () => { $('keys').textContent = W.open ? 'הדלת פתוחה, רוץ!' : `מפתחות: ${W.got} מתוך ${W.keys.length}`; };
 
 function startLevel(i) {
@@ -223,7 +295,7 @@ function startLevel(i) {
 
 function setGoal(x, y) { O.goal = [x, y]; O.D = distances(x, y); O.node = null; }
 function patrolGoal() {                                     // מסתובב באזור של השחקן, לא ישר אליו
-  const D = distances(tile(P.x), tile(P.z)), c = [], want = 9 - level;
+  const D = distances(tile(P.x), tile(P.z)), c = [], want = 9 - W.L.tier;
   D.forEach((r, y) => r.forEach((d, x) => { if (d >= 2 && Math.abs(d - want) < 5) c.push([x, y]); }));
   setGoal(...(pick(c) || [tile(P.x), tile(P.z)]));
 }
@@ -247,7 +319,7 @@ function updateOhad(dt) {
     if (O.lost > 5.5) { O.mode = 'search'; O.look = 3; O.goal = null; say('איבד אותך. בינתיים.', 1800); }
   } else if (P.running && spent > 4 && O.mode === 'patrol') {   // שומע ריצה
     const D = distances(ptx, pty), d = D[tile(O.z)][tile(O.x)];
-    if (d >= 0 && d * T < 11 + level * 2.5) { O.mode = 'search'; O.look = 2; setGoal(ptx, pty); O.wait = 0; }
+    if (d >= 0 && d * T < 11 + L.tier * 2.5) { O.mode = 'search'; O.look = 2; setGoal(ptx, pty); O.wait = 0; }
   }
   const tx = tile(O.x), ty = tile(O.z);
   if (O.mode !== 'chase') {
@@ -326,11 +398,33 @@ function die() {
 }
 function winLevel() {
   state = 'won'; Sound.quiet(); Sound.win(); keysDown.clear(); document.exitPointerLock?.();
-  const last = level === LEVELS.length - 1; if (!last && unlocked < level + 2) { unlocked = level + 2; store.set('unlocked', unlocked); }
-  chosen = Math.min(level + 1, LEVELS.length - 1);
-  const time = `${Math.floor(spent / 60)}:${String(Math.floor(spent % 60)).padStart(2, '0')}`;
-  if (last) card('ברחת מאוהד', `סיימת את כל השלבים. ובסוף התברר שהוא רדף אחריך רק כדי שתחזיר לו את המטען.`, 'לתפריט הראשי', toTitle, false);
-  else card('ברחת!', `זמן: ${time}. אוהד כבר מחכה בשלב הבא.`, 'לשלב הבא', () => intro(level + 1));
+  const L = LEVELS[level], last = level === LEVELS.length - 1, next = WORLDS[L.world + 1];
+  if (done < level + 1) store.set('done', done = level + 1);
+  saveTime(level, spent);
+  if (last) card('ברחת מאוהד', `סיימת את כל העולמות. ובסוף התברר שהוא רדף אחריך רק כדי שתחזיר לו את המטען.`, 'לתפריט הראשי', toTitle, false);
+  else if (L.part === PER_WORLD - 1) card(`סיימת את עולם ${L.letter}`, `זמן: ${clockText(spent)}. עולם ${next.letter} פתוח: ${next.name}.`, `לעולם ${next.letter}`, () => intro(level + 1));
+  else card('ברחת!', `זמן: ${clockText(spent)}`, 'לשלב הבא', () => intro(level + 1));
+}
+
+// ---------- טבלת מובילים: מי שסיים יותר שלבים מוביל, ובתיקו קובע סך הזמנים הטובים
+const clockText = t => `${Math.floor(t / 60)}:${String(Math.floor(t % 60)).padStart(2, '0')}`;
+function saveTime(i, t) {
+  if (!player) return;
+  const all = store.get('board', []); let me = all.find(e => e.name === player); if (!me) all.push(me = { name: player, times: {} });
+  me.times[i] = Math.min(me.times[i] ?? Infinity, t); store.set('board', all);
+}
+function drawBoard() {
+  const rows = store.get('board', []).map(e => { const t = Object.values(e.times); return { name: e.name, n: t.length, sum: t.reduce((a, b) => a + b, 0) }; }).sort((a, b) => b.n - a.n || a.sum - b.sum).slice(0, 10);
+  $('boardEmpty').hidden = rows.length > 0; $('boardTable').hidden = !rows.length;
+  $('boardRows').replaceChildren(...rows.map((e, i) => { const tr = document.createElement('tr'); for (const v of [i + 1, e.name, e.n, clockText(e.sum)]) { const td = document.createElement('td'); td.textContent = v; tr.append(td); } return tr; }));
+}
+function drawWorlds() {
+  $('worldList').replaceChildren(...WORLDS.map((w, i) => {
+    const first = i * PER_WORLD, n = clamp(done - first, 0, PER_WORLD), b = document.createElement('button'), t = document.createElement('b'), s = document.createElement('span');
+    b.disabled = done < first; b.style.setProperty('--w', w.a);
+    t.textContent = `עולם ${w.letter}: ${w.name}`; s.textContent = b.disabled ? `נעול. צריך לסיים את עולם ${WORLDS[i - 1].letter}` : n === PER_WORLD ? 'הושלם' : `שלב ${n + 1} מתוך ${PER_WORLD}`;
+    b.append(t, s); b.onclick = () => { Sound.init(); Sound.ambience(true); intro(first + (n === PER_WORLD ? 0 : n)); }; return b;
+  }));
 }
 
 // ---------- מסכים
@@ -340,7 +434,7 @@ function card(title, text, go, act, back = true, body) {
   $('cardBody').replaceChildren(...(body ? [body] : [])); show('card'); $('cardGo').focus();
 }
 $('cardGo').onclick = () => { Sound.init(); Sound.click(); cardAct(); }; $('cardBack').onclick = () => toTitle();
-function intro(i) { state = 'intro'; startLevel(i); card(`שלב ${i + 1}: ${LEVELS[i].name}`, LEVELS[i].text, 'להיכנס', enter); $('hud').hidden = true; }
+function intro(i) { const L = LEVELS[i]; state = 'intro'; startLevel(i); card(`עולם ${L.letter}: ${L.name}`, `שלב ${L.part + 1} מתוך ${PER_WORLD}`, 'להיכנס', enter); $('hud').hidden = true; }
 function enter() {
   state = 'play'; show(null); Sound.init(); Sound.ambience(true); lockMouse();
   if (spent === 0) say(`צריך למצוא ${W.keys.length} מפתחות ולברוח דרך הדלת`, 4500);
@@ -361,13 +455,15 @@ function pause() {
 const HALL = ['#######', '#.....#', '#.....#', '#.....#', '#.....#', '#.....#', '#.....#', '###.###', '###.###', '###.###'].map(r => Uint8Array.from(r, c => c === '#' ? 1 : 0));
 function toTitle() {
   state = 'title'; clearTimeout(msgTimer); Sound.quiet(); keysDown.clear(); buildWorld(LEVELS[0], HALL); W.lamps.forEach(l => W.group.remove(l.m)); W.lamps = []; doorLight.intensity = 0; $('danger').style.opacity = $('flash').style.opacity = 0;
-  $('levels').replaceChildren(...LEVELS.map((L, i) => {
-    const b = document.createElement('button'); b.textContent = i + 1; b.disabled = i >= unlocked; b.title = b.disabled ? 'עוד לא הגעת לכאן' : L.name; b.setAttribute('aria-label', `שלב ${i + 1}, ${L.name}`); b.setAttribute('aria-pressed', i === chosen);
-    b.onclick = () => { chosen = i; for (const [j, x] of [...$('levels').children].entries()) x.setAttribute('aria-pressed', j === i); }; return b;
-  }));
   show('title');
 }
-$('play').onclick = () => { Sound.init(); Sound.ambience(true); intro(chosen); };
+const nameIn = $('nameIn'), toWorlds = () => { nameIn.blur(); drawWorlds(); show('worlds'); };
+nameIn.oninput = () => { $('nameGo').disabled = !nameIn.value.trim(); };
+$('play').onclick = () => { nameIn.value = store.get('name', ''); nameIn.oninput(); show('name'); nameIn.focus(); };
+$('name').firstElementChild.onsubmit = e => { e.preventDefault(); player = nameIn.value.trim(); if (!player) return; store.set('name', player); toWorlds(); };
+$('nameSkip').onclick = () => { player = ''; toWorlds(); };
+$('boardBtn').onclick = () => { drawBoard(); show('board'); };
+$('boardBack').onclick = $('worldsBack').onclick = () => show('title');
 $('helpBtn').onclick = () => card('איך משחקים', 'אוספים את כל המפתחות הזוהרים, מוצאים את הדלת ובורחים. אם אוהד תופס אותך, מתחילים את השלב מחדש.', 'הבנתי', toTitle, false, controlsList());
 $('lookBtn').onclick = () => { show('look'); drawLook(); };
 $('lookDone').onclick = () => show('title');

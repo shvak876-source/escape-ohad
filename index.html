@@ -30,10 +30,37 @@
   <div class="panel">
     <h1>לברוח <br>מאוהד</h1>
     <p>הראש שלו גדול. הסבלנות שלו קטנה.</p>
-    <button id="play" class="big">להתחיל לברוח</button>
-    <div id="levels" aria-label="בחירת שלב"></div>
+    <button id="play" class="big">התחלה</button>
+    <button id="boardBtn" class="big alt">טבלת מובילים</button>
     <button id="lookBtn" class="link">לעצב את אוהד</button>
     <button id="helpBtn" class="link">איך משחקים</button>
+  </div>
+</main>
+
+<main id="name" class="screen shade" hidden>
+  <form class="panel">
+    <h2><label for="nameIn">איך קוראים לך?</label></h2>
+    <input id="nameIn" maxlength="14" autocomplete="nickname" enterkeyhint="go">
+    <button id="nameGo" class="big">להמשיך</button>
+    <button id="nameSkip" type="button" class="link">לדלג</button>
+    <p>בלי שם, התוצאה לא תיכנס לטבלת המובילים.</p>
+  </form>
+</main>
+
+<main id="worlds" class="screen shade" hidden>
+  <div class="panel wide">
+    <h2>בחירת עולם</h2>
+    <div id="worldList"></div>
+    <button id="worldsBack" class="link">חזרה</button>
+  </div>
+</main>
+
+<main id="board" class="screen shade" hidden>
+  <div class="panel">
+    <h2>טבלת מובילים</h2>
+    <p id="boardEmpty">עדיין אין תוצאות.</p>
+    <table id="boardTable"><thead><tr><th>מקום</th><th>שם</th><th>שלבים</th><th>זמן</th></tr></thead><tbody id="boardRows"></tbody></table>
+    <button id="boardBack" class="link">חזרה</button>
   </div>
 </main>
 
