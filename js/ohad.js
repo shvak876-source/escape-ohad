@@ -1,197 +1,195 @@
 'use strict';
-/* הדמות של אוהד: קריקטורה תלת-ממדית שבנויה כולה מקוד.
-   כדי לשנות את המראה שהמשחק מתחיל איתו, עורכים את DEFAULT_LOOK. */
-const DEFAULT_LOOK = { hair: 'short', hairColor: '#241811', beard: 'stubble', glasses: 'no', skin: '#c99a72', shirt: '#2d4a63' };
-
-const LOOK_OPTIONS = [
-  { key: 'hair', label: 'שיער', opts: [['short', 'קצר'], ['curly', 'תלתלים'], ['long', 'ארוך'], ['bald', 'קירח']] },
-  { key: 'hairColor', label: 'צבע', colors: ['#241811', '#5a3417', '#c79a45', '#a5411c', '#8d8a86'] },
-  { key: 'beard', label: 'זקן', opts: [['none', 'בלי'], ['stubble', 'זיפים'], ['full', 'מלא']] },
-  { key: 'glasses', label: 'משקפיים', opts: [['no', 'בלי'], ['yes', 'עם']] },
-  { key: 'skin', label: 'עור', colors: ['#e6bd9c', '#c99a72', '#a06f49', '#6b432a'] },
-  { key: 'shirt', label: 'חולצה', colors: ['#2d4a63', '#8a1f1f', '#2e5a34', '#1c1c1f', '#c9c4b8', '#b8862b'] },
-];
-
+/* הדמות של אוהד: קריקטורה תלת-ממדית שבנויה כולה מקוד, בלי תמונות.
+   קואורדינטות הפנים: x ימינה, y למעלה, z קדימה, והאפס במרכז הראש. */
+const SKIN = [208, 158, 128], PINK = [196, 96, 82], HAIR = [30, 23, 20];
 const V = (x, y, z) => new THREE.Vector3(x, y, z);
+const smooth = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
-/* מרחק פני הראש מהמרכז לכל כיוון: מצח ענק, סנטר עקום, גבשושית בצד */
-const BUMPS = [
-  [V(.2, .8, .55), .5, .2], [V(-.6, .75, .1), .35, .17], [V(.12, -.85, .5), .4, .24],
-  [V(.75, -.3, .55), .35, .1], [V(-.75, -.35, .5), .42, .15], [V(-.33, .16, .93), .24, -.07], [V(.36, .2, .9), .26, -.08],
-].map(([d, w, a]) => [d.normalize(), w, a]);
-function headRadius(d) {
-  let r = .6;
-  for (const [c, w, a] of BUMPS) { const q = d.distanceTo(c) / w; r += a * Math.exp(-q * q); }
-  return r + .012 * Math.sin(d.x * 13 + 1) * Math.sin(d.y * 11) * Math.sin(d.z * 12 + 2);
+/* גולגולת מוארכת: מצח ענק, לסת צרה וסנטר בולט */
+const BUMPS = [[0, .72, .69, .55, .1], [0, -.86, .5, .36, .12], [-.52, .8, -.1, .5, .06], [.8, -.42, .42, .4, -.03], [-.8, -.42, .42, .4, -.03], [-.33, .1, .94, .2, -.05], [.33, .1, .94, .2, -.05], [.66, -.1, .74, .28, .03], [-.66, -.1, .74, .28, .03]];
+function headRadius(x, y, z) {
+  let r = 1 / Math.sqrt(x * x / .325 + y * y / .6 + z * z / .4);
+  for (const [a, b, c, w, k] of BUMPS) { const q = ((x - a) ** 2 + (y - b) ** 2 + (z - c) ** 2) / (w * w); if (q < 6) r += k * Math.exp(-q); }
+  return r;
 }
-const onHead = (x, y, z, out = 1) => { const d = V(x, y, z).normalize(); return d.multiplyScalar(headRadius(d) * out); };
+/* הנקודה על פני הראש שנמצאת בדיוק ב-x,y כשמסתכלים מלפנים */
+function onFace(x, y, out = 0) {
+  const p = V(x, y, .6); let r = 0;
+  for (let i = 0; i < 14; i++) { const d = p.clone().normalize(); r = headRadius(d.x, d.y, d.z); p.x += x - d.x * r; p.y += y - d.y * r; p.z = Math.max(.05, d.z * r); }
+  p.z += out; return p;
+}
 
-function skinTexture(look) {
-  const c = document.createElement('canvas'); c.width = 1024; c.height = 512;
-  const g = c.getContext('2d');
-  g.fillStyle = look.skin; g.fillRect(0, 0, 1024, 512);
-  const blot = (n, col, r0, r1, a) => {
-    for (let i = 0; i < n; i++) {
-      const x = Math.random() * 1024, y = Math.random() * 512, r = r0 + Math.random() * (r1 - r0);
-      const q = g.createRadialGradient(x, y, 0, x, y, r);
-      q.addColorStop(0, col); q.addColorStop(1, 'transparent');
-      g.globalAlpha = a; g.fillStyle = q; g.fillRect(x - r, y - r, r * 2, r * 2);
+/* איפה יש שיער: מחזיר 0 עד 1 לכל נקודה על הראש */
+const HAIRY = {
+  scalp(x, y, z) {
+    const ax = Math.abs(x), line = .515 - .035 * Math.exp(-x * x / .006) + .02 * smooth(.1, .3, ax);   // קו שיער ישר עם חוד קטן
+    const front = smooth(line - .012, line + .012, y), edge = .33 - .17 * smooth(.2, -.12, y), side = (1 - smooth(edge - .02, edge, z)) * smooth(-.16, -.08, y);
+    const back = z < -.08 ? smooth(-.42, -.3, y) : 0;
+    return Math.max(front, side, back) * (.5 + .5 * smooth(-.15, .4, y));                    // דירוג בצדדים
+  },
+  brow(x, y, z) {
+    if (z < 0) return 0; const u = (Math.abs(x) - .065) / .36; if (u < 0 || u > 1) return 0;
+    const c = .235 + .1 * u - .2 * Math.max(0, u - .62), t = .042 * (1 - .62 * u) * smooth(0, .06, u);
+    return 1 - smooth(t * .75, t * 1.15, Math.abs(y - c));
+  },
+  moustache(x, y, z) {
+    if (z < 0) return 0; const ax = Math.abs(x), u = (ax - .022) / .255; if (u < 0 || u > 1) return 0;
+    const c = -.352 - .065 * u * u, t = .027 * (1 - .55 * u) * smooth(0, .12, u);
+    return 1 - smooth(t * .7, t * 1.2, Math.abs(y - c));
+  },
+  beard(x, y, z) {
+    if (z < -.2) return 0; const ax = Math.abs(x), soul = z > 0 && ax < .055 ? (1 - smooth(0, .055, ax)) * smooth(-.65, -.61, y) * (1 - smooth(-.6, -.565, y)) * .8 : 0;
+    const top = -.665 + 1.15 * ax * ax + 1.7 * ax ** 4, w = .25 - .34 * ax;                             // פס דק לאורך הלסת, עבה יותר בסנטר
+    const strap = ax < .53 ? smooth(0, .05, top - y) * (1 - smooth(w - .02, w + .02, top - y)) * (1 - smooth(-.32, -.2, y)) * (1 - .45 * smooth(.25, .5, ax)) : 0;
+    return Math.max(soul, strap);
+  },
+};
+
+function skinTexture() {
+  const W = 1400, Hh = 700, c = document.createElement('canvas'); c.width = W; c.height = Hh;
+  const g = c.getContext('2d'), im = g.createImageData(W, Hh), D = im.data;
+  const gauss = (x, y, a, b, w, h) => Math.exp(-(((x - a) / w) ** 2) - ((y - b) / h) ** 2);
+  for (let j = 0, i = 0; j < Hh; j++) {
+    const th = (j + .5) / Hh * Math.PI, st = Math.sin(th), dy = Math.cos(th);
+    for (let k = 0; k < W; k++, i += 4) {
+      const ph = (k + .5) / W * 6.28318, dx = -Math.cos(ph) * st, dz = Math.sin(ph) * st, r = headRadius(dx, dy, dz), x = dx * r, y = dy * r, z = dz * r, ax = Math.abs(x);
+      let blush = 0, dark = 0;
+      if (z > 0) {
+        blush = .5 * gauss(ax, y, .33, -.14, .16, .13) + .45 * gauss(x, y, 0, -.12, .14, .2) + .25 * gauss(x, y, 0, -.48, .3, .1);
+        dark = .42 * gauss(ax, y, .2, .02, .17, .1) + .3 * gauss(ax, y, .19, -.3, .03, .09);                          // שקיות מתחת לעיניים וקמטי צחוק
+        if (ax < .33) for (const l of [.355, .4, .445]) dark += .5 * Math.exp(-(((y - l - .012 * Math.sin(x * 9 + l * 40) + x * x * .15) / .007) ** 2)) * (1 - smooth(.18, .33, ax));  // קמטי מצח
+        if ((x - .3) ** 2 + (y + .3) ** 2 < .00004 || (x + .36) ** 2 + (y + .2) ** 2 < .00003) dark = .8;               // נקודות חן
+      }
+      const h = Math.min(1, HAIRY.scalp(x, y, z) * .93 + HAIRY.brow(x, y, z) * .9 + HAIRY.moustache(x, y, z) * .75 + HAIRY.beard(x, y, z) * .72);
+      const n = 1 + (Math.random() - .5) * .07;
+      for (let q = 0; q < 3; q++) { let v = SKIN[q] + (PINK[q] - SKIN[q]) * blush; v *= 1 - dark * .62; D[i + q] = (v + (HAIR[q] - v) * h) * n; }
+      D[i + 3] = 255;
     }
-  };
-  blot(60, '#7c2f22', 20, 80, .28); blot(40, '#5d6b35', 20, 70, .22); blot(260, '#4a2115', 2, 6, .5);
-  g.globalAlpha = .4; g.strokeStyle = '#5b3350'; // ורידים
-  for (let i = 0; i < 26; i++) {
-    let x = Math.random() * 1024, y = Math.random() * 230; g.lineWidth = 1 + Math.random() * 2; g.beginPath(); g.moveTo(x, y);
-    for (let k = 0; k < 9; k++) { x += Math.random() * 26 - 13; y += Math.random() * 16 - 3; g.lineTo(x, y); }
-    g.stroke();
   }
-  if (look.beard === 'stubble') { // u=0.25 בכדור של three פונה ל-z+
-    g.fillStyle = look.hairColor; g.globalAlpha = .8;
-    for (let i = 0; i < 5200; i++) {
-      const x = 256 + (Math.random() + Math.random() - 1) * 210, y = 305 + Math.random() * 170;
-      if (Math.abs(x - 256) < 95 && y < 325) continue;
-      g.fillRect(x, y, 2, 3);
-    }
-  }
-  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
+  g.putImageData(im, 0, 0);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 4; return t;
 }
 
 function eyeTexture() {
-  const c = document.createElement('canvas'); c.width = c.height = 512;
-  const g = c.getContext('2d'), cx = 128, cy = 256;
-  g.fillStyle = '#e8dcb4'; g.fillRect(0, 0, 512, 512);
-  g.strokeStyle = '#b01515';
-  for (let i = 0; i < 46; i++) {
-    const a = i / 46 * 6.283; let r = 150, b = a; g.lineWidth = 1 + Math.random() * 2.6; g.beginPath();
-    g.moveTo(cx + Math.cos(b) * r * .6, cy + Math.sin(b) * r);
-    while (r > 52) { r -= 14; b += Math.random() * .24 - .12; g.lineTo(cx + Math.cos(b) * r * .6, cy + Math.sin(b) * r); }
-    g.stroke();
+  const c = document.createElement('canvas'); c.width = c.height = 512; const g = c.getContext('2d'), cx = 128, cy = 256;
+  g.fillStyle = '#ece4d2'; g.fillRect(0, 0, 512, 512); g.strokeStyle = '#b0201c';
+  for (let i = 0; i < 40; i++) {                             // עיניים אדומות מעייפות
+    let r = 165, b = i / 40 * 6.283; g.lineWidth = 1 + Math.random() * 2.2; g.beginPath(); g.moveTo(cx + Math.cos(b) * r * .5, cy + Math.sin(b) * r);
+    const end = 78 + Math.random() * 40; while (r > end) { r -= 12; b += Math.random() * .24 - .12; g.lineTo(cx + Math.cos(b) * r * .5, cy + Math.sin(b) * r); } g.stroke();
   }
-  // האליפסה מפצה על המתיחה של הטקסטורה סביב הכדור
-  const disc = (r, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(cx, cy, r * .5, r, 0, 0, 7); g.fill(); };
-  disc(66, '#3a2a08'); disc(60, '#c8b21e'); disc(42, '#8a5a0c'); disc(26, '#000');
+  const disc = (r, col) => { g.fillStyle = col; g.beginPath(); g.ellipse(cx, cy, r * .5, r, 0, 0, 7); g.fill(); };   // האליפסה מפצה על המתיחה סביב הכדור
+  disc(74, '#2f3322'); disc(68, '#84864f');
+  for (let i = 0; i < 90; i++) { const a = i / 90 * 6.283, r = 40 + Math.random() * 26; g.strokeStyle = i % 2 ? '#a9ad72' : '#5b6238'; g.lineWidth = 1.5; g.beginPath(); g.moveTo(cx + Math.cos(a) * 14, cy + Math.sin(a) * 28); g.lineTo(cx + Math.cos(a) * r * .5, cy + Math.sin(a) * r); g.stroke(); }
+  disc(38, '#8a6a35'); disc(29, '#050505'); g.fillStyle = '#fff'; g.beginPath(); g.ellipse(cx + 9, cy - 22, 5, 10, 0, 0, 7); g.fill();
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t;
 }
 
-function buildOhad(look) {
-  const root = new THREE.Group(), head = new THREE.Group();
+function buildOhad() {
+  const root = new THREE.Group(), head = new THREE.Group(), rgb = a => `rgb(${a.map(Math.round)})`, mix = (a, b, k) => a.map((v, i) => v + (b[i] - v) * k);
   const mat = (color, o = {}) => new THREE.MeshStandardMaterial({ color, roughness: .75, ...o });
   const add = (parent, geo, m, p, s, r) => {
-    const o = new THREE.Mesh(geo, m); o.castShadow = true;
-    if (p) o.position.copy(p); if (s) o.scale.set(...s); if (r) o.rotation.set(...r);
-    parent.add(o); return o;
+    const o = new THREE.Mesh(geo, m); o.castShadow = o.receiveShadow = true;
+    if (p) o.position.copy(p); if (s) o.scale.set(...s); if (r) o.rotation.set(...r); parent.add(o); return o;
   };
-  const skinTex = skinTexture(look);
-  const skin = mat('#fff', { map: skinTex, bumpMap: skinTex, bumpScale: 3, roughness: .5 });
-  const flesh = mat(new THREE.Color(look.skin).lerp(new THREE.Color('#a83a2c'), .28), { roughness: .45 });
-  const plain = mat(look.skin, { roughness: .55 });
-  const hairM = mat(look.hairColor, { roughness: .9 });
-  const dark = mat('#160303', { roughness: 1 });
-  const ball = new THREE.SphereGeometry(1, 24, 18);
+  const skin = mat('#fff', { map: skinTexture(), roughness: .55 }), plain = mat(rgb(SKIN), { roughness: .55 });
+  const noseM = mat(rgb(mix(SKIN, PINK, .4)), { roughness: .5 }), lidM = mat(rgb(mix(SKIN, PINK, .22).map(v => v * .86)), { roughness: .6 });
+  const hairM = mat(rgb(HAIR), { roughness: .8 }), dark = mat('#150404', { roughness: 1 }), ball = new THREE.SphereGeometry(1, 24, 18);
 
-  // ---- גולגולת
-  const hg = new THREE.SphereGeometry(1, 72, 54), pos = hg.attributes.position, d = V(0, 0, 0);
-  for (let i = 0; i < pos.count; i++) { d.fromBufferAttribute(pos, i).normalize(); d.multiplyScalar(headRadius(d)); pos.setXYZ(i, d.x, d.y, d.z); }
-  hg.computeVertexNormals(); add(head, hg, skin);
+  // ---- ראש, עם לסת שנפתחת הרבה יותר מדי
+  const JAW = .3, jawDrop = (y, z) => JAW * smooth(-.44, -.6, y) * smooth(-.45, .1, z);
+  const hg = new THREE.SphereGeometry(1, 96, 80), pos = hg.attributes.position, drop = new Float32Array(pos.count * 3);
+  for (let i = 0; i < pos.count; i++) {
+    const d = V(0, 0, 0).fromBufferAttribute(pos, i).normalize().multiplyScalar(1), r = headRadius(d.x, d.y, d.z); d.multiplyScalar(r); pos.setXYZ(i, d.x, d.y, d.z);
+    drop.set([d.x, d.y - jawDrop(d.y, d.z), d.z], i * 3);
+  }
+  hg.computeVertexNormals(); hg.morphAttributes.position = [new THREE.BufferAttribute(drop, 3)];
+  const skull = add(head, hg, skin); skull.frustumCulled = false;
 
-  // ---- עיניים: אחת ענקית, אחת קטנה, שתיהן בולטות
-  const eyeM = new THREE.MeshStandardMaterial({ map: eyeTexture(), roughness: .12, emissive: '#fff', emissiveIntensity: .1 });
-  eyeM.emissiveMap = eyeM.map;
+  // ---- שיער, גבות, שפם וזקן: קווצות קצרות בדיוק איפה שצבוע שיער
+  const tufts = (parent, n, mask, len, rad, lean) => {
+    const list = [], o = new THREE.Object3D(), up = V(0, 1, 0);
+    for (let i = 0; i < n; i++) {
+      const y = 1 - (i + .5) / n * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996, q = V(Math.cos(a) * r, y, Math.sin(a) * r), R = headRadius(q.x, q.y, q.z), p = q.clone().multiplyScalar(R);
+      const m = mask(p.x, p.y, p.z); if (m < .3 || Math.random() > m) continue;
+      const k = () => (Math.random() - .5) * .5; o.position.copy(p); o.quaternion.setFromUnitVectors(up, lean(q.clone(), p).add(V(k(), k(), k())).normalize());
+      o.scale.set(1, .6 + Math.random() * .7, 1).multiplyScalar(.6 + m * .4); o.updateMatrix(); list.push(o.matrix.clone());
+    }
+    if (!parent) {
+      const src = new THREE.ConeGeometry(rad, len, 4).toNonIndexed(), P = [], N = [], M = [], v = V(0, 0, 0), nm = new THREE.Matrix3();
+      for (const m of list) {
+        const fall = jawDrop(m.elements[13], m.elements[14]); nm.getNormalMatrix(m);
+        for (let i = 0; i < src.attributes.position.count; i++) { v.fromBufferAttribute(src.attributes.position, i).applyMatrix4(m); P.push(v.x, v.y, v.z); M.push(v.x, v.y - fall, v.z); v.fromBufferAttribute(src.attributes.normal, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); }
+      }
+      const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.morphAttributes.position = [new THREE.Float32BufferAttribute(M, 3)];
+      const mesh = new THREE.Mesh(g, hairM); mesh.frustumCulled = false; head.add(mesh); return mesh;
+    }
+    const im = new THREE.InstancedMesh(new THREE.ConeGeometry(rad, len, 4), hairM, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.frustumCulled = false; parent.add(im);
+  };
+  tufts(head, 9000, HAIRY.scalp, .075, .016, (q, p) => q.add(V(0, .1, p.y > .45 ? .55 : -.2)));
+  tufts(head, 26000, HAIRY.brow, .07, .011, (q, p) => V(Math.sign(p.x) * 1.3, .35, .75));
+  tufts(head, 26000, HAIRY.moustache, .055, .008, (q, p) => V(Math.sign(p.x) * .9, -.9, .75));
+  const beard = tufts(null, 16000, HAIRY.beard, .06, .009, q => q.add(V(0, -.7, .2)));   // זקן כגוף אחד, כדי שיימתח עם הלסת
+
+  // ---- עיניים בולטות, אחת קצת יותר גדולה
+  const eyeM = new THREE.MeshStandardMaterial({ map: eyeTexture(), roughness: .1, emissive: '#fff', emissiveIntensity: .1 }); eyeM.emissiveMap = eyeM.map;
   const eyes = [], lids = [];
-  for (const [x, y, r] of [[-.35, .2, .205], [.37, .27, .14]]) {
-    const g = new THREE.Group(); g.position.copy(onHead(x, y, .9, .93)); head.add(g);
-    const e = add(g, new THREE.SphereGeometry(r, 32, 24), eyeM); eyes.push(e);
-    lids.push(add(g, new THREE.SphereGeometry(r * 1.09, 28, 14, 0, 6.283, 0, 1.35), flesh, null, null, [-.15, 0, x < 0 ? .22 : -.4]));
-    add(g, new THREE.SphereGeometry(r * 1.07, 28, 14, 0, 6.283, 2.15, 1), flesh);           // שק מתחת לעין
-    const brow = add(head, new THREE.CapsuleGeometry(.05, r * 1.9, 4, 10), hairM, onHead(x * .95, y + r * 1.75, .9, 1.05), [1, 1, 1.2]);
-    brow.rotation.z = Math.PI / 2 + (x < 0 ? -.38 : .5);
+  for (const [x, y, r] of [[-.225, .07, .158], [.225, .075, .136]]) {
+    const g = new THREE.Group(); g.position.copy(onFace(x, y, -.055)); g.scale.set(1.12, .96, 1); head.add(g);
+    eyes.push(add(g, new THREE.SphereGeometry(r, 36, 26), eyeM));
+    lids.push(add(g, new THREE.SphereGeometry(r * 1.07, 32, 16, 0, 6.283, 0, 1.3), lidM, null, null, [0, 0, x < 0 ? -.13 : .13]));
+    add(g, new THREE.SphereGeometry(r * 1.05, 32, 16, 0, 6.283, 2.12, 1.02), lidM);
   }
 
-  // ---- אף, נחיריים, יבלות
-  const np = onHead(.02, -.02, 1);
-  add(head, ball, flesh, np.clone().add(V(0, .1, .03)), [.075, .2, .1], [-.25, 0, .16]);
-  add(head, ball, flesh, np.clone().add(V(.04, -.06, .12)), [.155, .13, .16]);
+  // ---- אף ארוך וישר עם קצה עגול
+  const ng = new THREE.PlaneGeometry(2, 1, 28, 40), np = ng.attributes.position, T0 = .2, T1 = -.27;
+  for (let i = 0; i < np.count; i++) {
+    const u = np.getX(i) * Math.PI / 2, t = .5 - np.getY(i), y = T0 + (T1 - T0) * t;
+    const w = .05 + .035 * smooth(.1, .6, t) + .05 * Math.exp(-(((t - .84) / .13) ** 2)), depth = (.03 + .21 * smooth(0, .75, t) + .07 * Math.exp(-(((t - .8) / .13) ** 2))) * Math.sqrt(Math.max(0, 1 - smooth(.86, 1, t) ** 2));
+    np.setXYZ(i, Math.sin(u) * w + .012 * Math.sin(t * 3), y, onFaceZ(y) - .035 + depth * Math.cos(u));
+  }
+  function onFaceZ(y) { return onFace(0, y).z; }
+  ng.computeVertexNormals(); noseM.side = THREE.DoubleSide; add(head, ng, noseM);
+  const nz = onFaceZ(-.2);
   for (const s of [-1, 1]) {
-    add(head, ball, flesh, np.clone().add(V(.04 + s * .12, -.09, .06)), [.085, .075, .1]);
-    add(head, ball, dark, np.clone().add(V(.04 + s * .065, -.155, .17)), [.036, .03, .05]);
+    add(head, ball, noseM, V(s * .105 + .008, -.2, nz + .035), [.052, .052, .085]);
+    add(head, ball, dark, V(s * .058 + .008, -.255, nz + .1), [.03, .016, .045]);
   }
-  add(head, ball, flesh, np.clone().add(V(.12, .02, .23)), [.032, .032, .032]);
-  for (const [x, y, z, r] of [[.62, -.12, .8, .045], [-.72, -.05, .7, .035], [.25, .72, .7, .05], [-.45, -.75, .7, .04]]) add(head, ball, flesh, onHead(x, y, z), [r, r, r]);
 
-  // ---- פה ענק עם שיניים עקומות
-  const mouth = new THREE.Group(); mouth.position.copy(onHead(.03, -.47, .88, .985)); mouth.rotation.set(.32, 0, -.09); head.add(mouth);
-  const hole = add(mouth, ball, dark, V(0, 0, -.02), [.31, .1, .075]);
-  const lip = add(mouth, new THREE.TorusGeometry(1, .13, 12, 40), mat('#7c2620', { roughness: .35 }), V(0, 0, .02));
-  const tongue = add(mouth, ball, mat('#a3323c', { roughness: .25 }), V(.04, -.06, .05), [.13, .05, .08]);
-  const teeth = [new THREE.Group(), new THREE.Group()];
+  // ---- פה: שפתיים מלאות ושיניים עקומות
+  const mouth = new THREE.Group(); mouth.position.copy(onFace(0, -.47, -.015)); mouth.rotation.x = .1; head.add(mouth);
+  const lipM = mat('#b0605a', { roughness: .4 }), hole = add(mouth, ball, dark), lip = add(mouth, new THREE.TorusGeometry(1, .15, 14, 44), lipM);
+  const tongue = add(mouth, ball, mat('#a3424a', { roughness: .3 }), null, [.12, .045, .06]), teeth = [new THREE.Group(), new THREE.Group()];
   teeth.forEach((g, row) => {
     mouth.add(g);
-    for (let i = 0; i < 7; i++) {
-      if (row === 0 && i === 4 || row === 1 && i === 2) continue; // שן חסרה
-      const x = (i - 3) * .078, h = (row ? .075 : .1) * (.75 + ((i * 37 + row * 13) % 10) / 14);
-      const t = add(g, new THREE.BoxGeometry(.068, h, .035), mat(['#cbb768', '#b09a4a', '#d8cb8f', '#8a7434'][(i * 3 + row) % 4], { roughness: .35 }));
-      t.position.set(x, (row ? 1 : -1) * h * .42, .065 - x * x * .35); t.rotation.z = (((i * 53 + row * 29) % 11) - 5) * .05;
+    for (let i = 0; i < 6; i++) {
+      if (row && i === 1) continue;                          // שן חסרה
+      const x = (i - 2.5) * .062, h = (row ? .05 : .075) * (.8 + ((i * 37 + row * 13) % 10) / 22);
+      const t = add(g, new THREE.CapsuleGeometry(.026, h * .8, 4, 10), mat(['#d9cf9e', '#c4b272', '#e2dab4'][(i * 2 + row) % 3], { roughness: .3 }), V(x, (row ? 1 : -1) * h * .45, .035 - x * x * .9), [1, 1, .6]);
+      t.userData = { x, h, up: row ? -1 : 1 }; t.rotation.z = (((i * 53 + row * 29) % 11) - 5) * .045;
     }
   });
 
-  // ---- אוזניים בולטות
+  // ---- אוזניים
   for (const s of [-1, 1]) {
-    const e = new THREE.Group(); e.position.copy(onHead(s, .02, -.05)); e.rotation.y = s * -.75; e.scale.setScalar(s < 0 ? 1.25 : 1); head.add(e);
-    add(e, ball, plain, V(s * .1, .02, 0), [.17, .24, .045]);
-    add(e, new THREE.TorusGeometry(.15, .034, 10, 28), flesh, V(s * .11, .04, .03), [1, 1.35, 1]);
-    add(e, ball, dark, V(s * .06, 0, .035), [.05, .08, .02]);
+    const e = new THREE.Group(); e.position.set(s * .555, -.02, -.02); e.rotation.y = s * -.75; e.scale.setScalar(s < 0 ? 1.08 : 1); head.add(e);
+    add(e, ball, plain, V(s * .07, .02, 0), [.11, .175, .035]); add(e, ball, plain, V(s * .035, -.13, .005), [.055, .07, .035]);
+    add(e, new THREE.TorusGeometry(.1, .024, 10, 28), noseM, V(s * .08, .04, .022), [1, 1.45, 1]); add(e, ball, lidM, V(s * .05, -.01, .026), [.04, .07, .018]);
   }
 
-  // ---- שיער וזקן: קווצות מפוזרות על פני הראש
-  const tufts = (n, geo, filter, place) => {
-    const list = [], o = new THREE.Object3D();
-    for (let i = 0; i < n; i++) {
-      const y = 1 - (i + .5) / n * 2, r = Math.sqrt(1 - y * y), a = i * 2.39996, q = V(Math.cos(a) * r, y, Math.sin(a) * r);
-      if (!filter(q)) continue;
-      o.position.copy(q).multiplyScalar(headRadius(q)); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
-      place(o, q); o.updateMatrix(); list.push(o.matrix.clone());
-    }
-    const im = new THREE.InstancedMesh(geo, hairM, list.length); list.forEach((m, i) => im.setMatrixAt(i, m)); im.castShadow = true; im.frustumCulled = false; head.add(im);
-  };
-  const up = V(0, 1, 0), rnd = a => (Math.random() - .5) * a;
-  const point = (o, q, dx, dy, dz, k) => { o.quaternion.setFromUnitVectors(up, q.clone().add(V(dx + rnd(k), dy + rnd(k), dz + rnd(k))).normalize()); };
-  const scalp = q => q.y > .5 + q.z * .42 || (q.z < -.15 && q.y > -.25);
-  if (look.hair === 'short') tufts(1500, new THREE.ConeGeometry(.035, .16, 5), scalp, (o, q) => { point(o, q, .25, .3, .3, .7); o.scale.y = .7 + Math.random() * .8; });
-  if (look.hair === 'curly') tufts(520, new THREE.TorusGeometry(.055, .026, 6, 10), scalp, (o, q) => { o.position.multiplyScalar(1.05 + Math.random() * .14); o.rotation.set(rnd(6), rnd(6), rnd(6)); o.scale.setScalar(.9 + Math.random() * .7); });
-  if (look.hair === 'long') tufts(760, new THREE.CapsuleGeometry(.024, .55, 3, 6), scalp, (o, q) => {
-    const side = q.y < .62; o.position.multiplyScalar(1.03);
-    if (side) { o.position.y -= .22; o.rotation.set(rnd(.3), 0, rnd(.3)); } else { point(o, q, q.x * 3, -.6, -.9, .4); o.scale.y = .6; }
-  });
-  if (look.hair === 'bald') tufts(150, new THREE.CapsuleGeometry(.007, .26, 2, 5), q => q.y > .45 && Math.random() < .3, (o, q) => point(o, q, 0, .4, 0, 1.4));
-  if (look.beard === 'full') tufts(1900, new THREE.ConeGeometry(.032, .2, 5),
-    q => q.z > -.1 && q.y < -.12 && !(Math.abs(q.x - .03) < .4 && q.y > -.72 && q.y < -.24 && q.z > .3) && !(Math.abs(q.x) < .24 && q.y > -.24) && (Math.abs(q.x) > .62 || q.y < -.18),
-    (o, q) => { point(o, q, 0, -.8, .1, .5); o.scale.y = .7 + Math.random() * .7; });
-
-  if (look.glasses === 'yes') {
-    const fm = mat('#0b0b0c', { roughness: .3 }), z = .72;
-    const a = add(head, new THREE.TorusGeometry(.235, .024, 10, 36), fm, V(-.24, .15, z)), b = add(head, new THREE.TorusGeometry(.2, .024, 10, 36), fm, V(.25, .2, z), null, [0, 0, .1]);
-    a.rotation.y = -.12; b.rotation.y = .12;
-    add(head, new THREE.CapsuleGeometry(.02, .08, 4, 8), fm, V(.02, .2, z + .02), null, [0, 0, 1.5]);
-    for (const s of [-1, 1]) add(head, new THREE.CapsuleGeometry(.018, .66, 4, 8), fm, V(s * .57, .19, .38), null, [1.5, 0, s * .32]);
-  }
-
-  // ---- גוף קטן, ידיים ארוכות מדי
-  const shirt = mat(look.shirt, { roughness: .95 }), pants = mat('#23222a', { roughness: 1 }), shoe = mat('#0d0c0c');
-  const body = new THREE.Group(); root.add(body);
-  add(body, new THREE.CapsuleGeometry(.25, .34, 6, 18), shirt, V(0, 1.02, 0), [1.15, 1, .85]);
-  add(body, ball, shirt, V(0, .9, .1), [.27, .2, .2]);
-  add(body, new THREE.CylinderGeometry(.09, .11, .25, 12), plain, V(0, 1.38, 0));
-  const limb = (parent, m1, m2, x, y, len, r) => {
-    const top = new THREE.Group(); top.position.set(x, y, 0); parent.add(top);
-    add(top, new THREE.CapsuleGeometry(r, len, 4, 10), m1, V(0, -len / 2, 0));
-    const low = new THREE.Group(); low.position.y = -len - r * .5; top.add(low);
-    add(low, new THREE.CapsuleGeometry(r * .82, len, 4, 10), m2, V(0, -len / 2, 0));
-    return { top, low };
+  // ---- גוף קטן: קפוצ'ון שחור ומכנסי ספורט קצרים עם פס לבן
+  const hood = mat('#23272d', { roughness: .95 }), shorts = mat('#17171a', { roughness: 1 }), white = mat('#cfcfca'), shoe = mat('#0d0c0c'), body = new THREE.Group(); root.add(body);
+  add(body, new THREE.CapsuleGeometry(.25, .34, 6, 20), hood, V(0, 1.02, 0), [1.18, 1, .88]);
+  add(body, new THREE.TorusGeometry(.17, .075, 12, 28), hood, V(0, 1.33, -.03), [1.15, 1, 1], [1.35, 0, 0]);
+  add(body, ball, hood, V(0, 1.24, -.22), [.2, .18, .11]);
+  add(body, new THREE.BoxGeometry(.32, .15, .05), hood, V(0, .88, .22));
+  for (const s of [-1, 1]) add(body, new THREE.CapsuleGeometry(.009, .2, 3, 6), white, V(s * .07, 1.14, .235), null, [-.05, 0, s * .06]);
+  add(body, new THREE.CylinderGeometry(.27, .29, .16, 20), shorts, V(0, .76, 0), [1, 1, .85]);
+  const limb = (m1, m2, x, y, len, r) => {
+    const top = new THREE.Group(); top.position.set(x, y, 0); body.add(top); add(top, new THREE.CapsuleGeometry(r, len, 4, 12), m1, V(0, -len / 2, 0));
+    const low = new THREE.Group(); low.position.y = -len - r * .5; top.add(low); add(low, new THREE.CapsuleGeometry(r * .8, len, 4, 12), m2, V(0, -len / 2, 0)); return { top, low };
   };
   const arms = [-1, 1].map(s => {
-    const a = limb(body, shirt, plain, s * .33, 1.24, .42, .075);
-    const hand = new THREE.Group(); hand.position.y = -.5; a.low.add(hand);
-    add(hand, ball, plain, null, [.09, .1, .045]);
+    const a = limb(hood, hood, s * .33, 1.24, .42, .085), hand = new THREE.Group(); hand.position.y = -.52; a.low.add(hand); add(hand, ball, plain, null, [.09, .1, .045]);
     for (let i = 0; i < 4; i++) {
       add(hand, new THREE.CapsuleGeometry(.018, .16, 3, 6), plain, V((i - 1.5) * .045, -.16, .02), null, [-.25, 0, (i - 1.5) * .14]);
       add(hand, new THREE.ConeGeometry(.016, .07, 6), dark, V((i - 1.5) * .062, -.28, .05), null, [Math.PI - .3, 0, 0]);
@@ -199,37 +197,33 @@ function buildOhad(look) {
     return a;
   });
   const legs = [-1, 1].map(s => {
-    const l = limb(body, pants, pants, s * .15, .74, .26, .095);
+    const l = limb(shorts, plain, s * .15, .74, .26, .1); add(l.top, new THREE.BoxGeometry(.02, .3, .05), white, V(s * .102, -.14, 0)); add(l.top, new THREE.CylinderGeometry(.115, .125, .22, 16), shorts, V(0, -.2, 0));
     add(l.low, ball, shoe, V(0, -.33, .07), [.1, .07, .19]); return l;
   });
-  head.position.set(0, 1.86, .06); body.add(head);
-  root.traverse(o => { if (o.isMesh) o.receiveShadow = o !== eyes[0] && o !== eyes[1]; });
+  head.position.set(0, 1.98, .06); body.add(head); eyes.forEach(e => { e.receiveShadow = false; });
 
-  let phase = 0, open = .2, t = 0, blink = 3;
+  let phase = 0, open = .1, t = 0, blink = 3;
   return {
     root, head,
     /* speed: מטר לשנייה, rage: 0 עד 1, scream: פה פתוח לגמרי */
     animate(dt, speed, rage, scream = 0) {
-      t += dt; phase += dt * (speed * 2.3);
-      const m = Math.min(1, speed / 3), sw = Math.sin(phase);
+      t += dt; phase += dt * (speed * 2.3); const m = Math.min(1, speed / 3), sw = Math.sin(phase);
       legs.forEach((l, i) => { const s = i ? sw : -sw; l.top.rotation.x = -s * .75 * m; l.low.rotation.x = Math.max(0, s) * .9 * m; });
       arms.forEach((a, i) => {
         const s = i ? -sw : sw, reach = -1.45 + Math.sin(t * 7 + i * 2) * .14;
-        a.top.rotation.x = THREE.MathUtils.lerp(-s * .6 * m, reach, rage); a.low.rotation.x = -.25 - rage * .2;
-        a.top.rotation.z = (i ? 1 : -1) * (.16 - rage * .1);
+        a.top.rotation.x = THREE.MathUtils.lerp(-s * .6 * m, reach, rage); a.low.rotation.x = -.25 - rage * .2; a.top.rotation.z = (i ? 1 : -1) * (.16 - rage * .1);
       });
       body.position.y = Math.abs(Math.cos(phase)) * .07 * m; body.rotation.x = rage * .13;
-      head.rotation.z = Math.sin(phase) * .15 * m + Math.sin(t * .8) * .06 + rage * Math.sin(t * 23) * .025;
-      head.rotation.x = -rage * .1 + Math.cos(phase * 2) * .04 * m;
-      const want = scream || (.16 + rage * .5 + Math.sin(t * (2 + rage * 9)) * (.05 + rage * .13));
-      open += (want - open) * Math.min(1, dt * 14);
-      const h = .06 + open * .24, w = .33 - open * .04;
-      hole.scale.set(w, h, .075); lip.scale.set(w, h, .35);
-      teeth[0].position.y = h * .93; teeth[1].position.y = -h * .93; tongue.position.y = -h * .6;
+      head.rotation.z = Math.sin(phase) * .15 * m + Math.sin(t * .8) * .06 + rage * Math.sin(t * 23) * .025; head.rotation.x = -rage * .1 + Math.cos(phase * 2) * .04 * m;
+      const want = Math.min(1, scream || (.08 + rage * .5 + Math.sin(t * (2 + rage * 9)) * (.04 + rage * .13))); open += (want - open) * Math.min(1, dt * 14);
+      const h = .035 + open * .16, w = .2 + open * .02, y = -open * .15;      // השפה העליונה נשארת מתחת לשפם, הלסת יורדת
+      hole.scale.set(w, h, .05); lip.scale.set(w, h, .3); hole.position.set(0, y, -.01); lip.position.set(0, y, .02);
+      for (const g of teeth) { g.visible = open > .12; for (const q of g.children) { const { x, h: len, up } = q.userData; q.position.y = y + up * (h * Math.sqrt(Math.max(0, 1 - (x / w) ** 2)) - len * .5); } }
+      tongue.position.set(0, y - h * .6, .02); tongue.visible = open > .2;
+      skull.morphTargetInfluences[0] = beard.morphTargetInfluences[0] = open;
       blink -= dt; if (blink < -.13) blink = 1.5 + Math.random() * 4;
-      lids.forEach((l, i) => { l.rotation.x = blink < 0 && !scream ? .8 : -.15 - rage * .3 - scream * .4 + (i ? .3 : 0); });
-      eyes.forEach((e, i) => { e.rotation.set(Math.sin(t * 1.7 + i) * .07, Math.sin(t * 1.1 + i * 2) * .1 + rnd(rage * .05), 0); });
+      lids.forEach((l, i) => { l.rotation.x = blink < 0 && !scream ? 1 : .2 - rage * .4 - scream * .3 + (i ? .06 : 0); });
+      eyes.forEach((e, i) => { e.rotation.set(Math.sin(t * 1.7 + i) * .05, Math.sin(t * 1.1) * .1 + (Math.random() - .5) * rage * .05, 0); });
     },
-    dispose() { root.traverse(o => { if (o.isMesh) { o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose(); } }); },
   };
 }

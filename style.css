@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:#000;color:var(--bone)
 
 .screen{position:fixed;inset:0;display:flex;align-items:center;overflow-y:auto;touch-action:pan-y;
   padding:max(20px,env(safe-area-inset-top)) max(6vw,20px) max(20px,env(safe-area-inset-bottom))}
-#title,#look{background:linear-gradient(to left,#000d,#0007 38%,#0000 62%)}
+#title{background:linear-gradient(to left,#000d,#0007 38%,#0000 62%)}
 .shade{background:#000c;justify-content:center;text-align:center}
 .panel{width:min(400px,100%);margin-block:auto}
 h1,h2{font-family:"Wet Paint",Heebo,sans-serif;font-weight:400;color:var(--blood);margin:0;line-height:.95;text-shadow:0 0 34px #f002}
@@ -44,14 +44,6 @@ button:disabled{opacity:.4;cursor:default}
 #boardTable th{color:var(--bile);font-size:16px}
 #boardTable th,#boardTable td{padding:8px 6px;text-align:start;border-bottom:1px solid #e9dfc426;overflow-wrap:anywhere}
 
-#lookForm{margin:18px 0}
-.row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:10px}
-.row>b{flex:0 0 64px;font-weight:500}
-.row button{background:#e9dfc41f;padding:4px 12px}
-.row button[aria-pressed=true]{background:var(--bone);color:#1a0c0a}
-.row .sw{width:44px;padding:0;border:3px solid #0008}
-.row .sw[aria-pressed=true]{border-color:#fff}
-
 #cardBody:not(:empty){margin:0 auto 22px}
 #cardBody dl{display:grid;grid-template-columns:auto 1fr;gap:8px 18px;text-align:start;margin:0}
 #cardBody dt{font-weight:800;color:var(--bile)}
@@ -78,10 +70,9 @@ button:disabled{opacity:.4;cursor:default}
 #stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:#e9dfc466}
 
 @media(orientation:portrait){
-  #title,#look{align-items:flex-end;background:linear-gradient(to top,#000f 25%,#000b 48%,#0000 68%)}
-  #title .panel,#look .panel{margin-block:auto 0;width:100%}
+  #title{align-items:flex-end;background:linear-gradient(to top,#000f 25%,#000b 48%,#0000 68%)}
+  #title .panel{margin-block:auto 0;width:100%}
   h1 br{display:none}
-  .row{gap:6px}.row .sw{width:38px}
   #tPause{left:auto;margin:0;right:18px;top:calc(max(14px,env(safe-area-inset-top)) + 40px)}
   h1{font-size:clamp(44px,14.5vw,96px)}
 }

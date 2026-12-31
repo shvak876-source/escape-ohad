@@ -28,7 +28,6 @@ const store = {
   get(k, d) { try { return JSON.parse(localStorage.getItem('ohad-' + k)) ?? d; } catch { return d; } },
   set(k, v) { try { localStorage.setItem('ohad-' + k, JSON.stringify(v)); } catch { /* מצב פרטי */ } },
 };
-let look = { ...DEFAULT_LOOK, ...store.get('look', {}) };
 let done = clamp(store.get('done', 0), 0, LEVELS.length);   // כמה שלבים הושלמו ברצף
 let player = '';                                          // ריק = דילגו על השם
 let sens = store.get('sens', 1), volume = store.get('volume', .8); Sound.volume(volume);
@@ -54,8 +53,7 @@ function resize() {
 }
 addEventListener('resize', resize); resize();
 
-let ohad = buildOhad(look); scene.add(ohad.root);
-function rebuildOhad() { scene.remove(ohad.root); ohad.dispose(); ohad = buildOhad(look); scene.add(ohad.root); }
+const ohad = buildOhad(); scene.add(ohad.root);
 
 // ---------- טקסטורות
 function wallTexture(L) {
@@ -268,7 +266,7 @@ let state = 'title', level = 0, clock = 0, spent = 0, dieT = 0, shake = 0, creak
 const keysDown = new Set(), stick = { x: 0, y: 0, id: null }; let touchRun = false;
 
 function say(t, ms = 2600) { $('msg').textContent = t; $('msg').style.opacity = 1; clearTimeout(msgTimer); msgTimer = setTimeout(() => $('msg').style.opacity = 0, ms); }
-function show(id) { for (const s of ['title', 'name', 'worlds', 'board', 'look', 'card']) $(s).hidden = s !== id; $('hud').hidden = ['title', 'die', 'won'].includes(state); $('touch').hidden = !(TOUCH && state === 'play'); }
+function show(id) { for (const s of ['title', 'name', 'worlds', 'board', 'card']) $(s).hidden = s !== id; $('hud').hidden = ['title', 'die', 'won'].includes(state); $('touch').hidden = !(TOUCH && state === 'play'); }
 const showKeys = () => { $('keys').textContent = W.open ? 'הדלת פתוחה, רוץ!' : `מפתחות: ${W.got} מתוך ${W.keys.length}`; };
 
 function startLevel(i) {
@@ -465,18 +463,6 @@ $('nameSkip').onclick = () => { player = ''; toWorlds(); };
 $('boardBtn').onclick = () => { drawBoard(); show('board'); };
 $('boardBack').onclick = $('worldsBack').onclick = () => show('title');
 $('helpBtn').onclick = () => card('איך משחקים', 'אוספים את כל המפתחות הזוהרים, מוצאים את הדלת ובורחים. אם אוהד תופס אותך, מתחילים את השלב מחדש.', 'הבנתי', toTitle, false, controlsList());
-$('lookBtn').onclick = () => { show('look'); drawLook(); };
-$('lookDone').onclick = () => show('title');
-function drawLook() {
-  $('lookForm').replaceChildren(...LOOK_OPTIONS.map(o => {
-    const r = document.createElement('div'); r.className = 'row'; r.setAttribute('role', 'group'); r.setAttribute('aria-label', o.label); const b = document.createElement('b'); b.textContent = o.label; r.append(b);
-    (o.opts || o.colors.map(c => [c])).forEach(([v, t], i) => {
-      const x = document.createElement('button'); if (t) x.textContent = t; else { x.className = 'sw'; x.style.background = v; x.setAttribute('aria-label', `${o.label} ${i + 1}`); }
-      x.setAttribute('aria-pressed', look[o.key] === v);
-      x.onclick = () => { look[o.key] = v; store.set('look', look); rebuildOhad(); for (const k of r.querySelectorAll('button')) k.setAttribute('aria-pressed', k === x); }; r.append(x);
-    }); return r;
-  }));
-}
 
 // ---------- קלט
 let wasLocked = false;
@@ -521,26 +507,26 @@ function draw(dt) {
   const b = P.bob * Math.PI, m = CALM ? 0 : P.moving; shake = Math.max(0, shake - dt * .5); const j = () => (rand() - .5) * shake * .25;
   cam.position.set(P.x + Math.cos(P.yaw) * Math.cos(b) * .03 * m + j(), EYE - Math.abs(Math.cos(b)) * .055 * m + j(), P.z - Math.sin(P.yaw) * Math.cos(b) * .03 * m);
   cam.rotation.set(P.pitch, P.yaw, Math.cos(b) * .005 * m);
-  torch.intensity = P.torch ? 40 * (rand() < .012 && !CALM ? .4 : 1) : 0; torch.color.set('#fff0d2'); torch.angle = .62; amb.intensity = P.torch ? 1.3 : 1.7;
+  torch.intensity = P.torch ? 40 * clamp(Math.hypot(O.x - P.x, O.z - P.z) / 8, .2, 1) * (rand() < .012 && !CALM ? .4 : 1) : 0; torch.color.set('#fff0d2'); torch.angle = .62; amb.intensity = P.torch ? 1.3 : 1.7;
   ohad.root.position.set(O.x, 0, O.z); ohad.root.rotation.y = O.yaw; ohad.animate(dt, O.speed, O.rage);
   faceLight.position.set(O.x + Math.sin(O.yaw) * .9, 1.35, O.z + Math.cos(O.yaw) * .9); faceLight.intensity = .5 + O.rage * 1.6;
   lights();
 }
 function drawTitle(dt) {
-  const tall = innerWidth < innerHeight, edit = !$('look').hidden, cx = 3.5 * T, z = 13.2;
-  const a = clock * .25; cam.position.set(cx + (tall ? 0 : .78) + Math.sin(a) * .06, 1.6 - (tall ? edit ? .85 : .55 : 0), z + (tall ? edit ? 3.1 : 2.7 : 2.05)); cam.rotation.set(tall ? -.02 : .05, 0, CALM ? 0 : Math.sin(a * 1.3) * .012);
-  ohad.root.visible = true; ohad.root.position.set(cx, 0, z); ohad.root.rotation.y = Math.sin(clock * .5) * (edit ? .5 : .1) + (tall ? 0 : .3);
-  ohad.animate(dt, 0, edit ? .1 : .3 + .3 * Math.max(0, Math.sin(clock * .7)));
-  const off = !CALM && !edit && (Math.sin(clock * 1.3) + Math.sin(clock * 3.7) > 1.72);
-  amb.intensity = edit ? 1.4 : .25; torch.intensity = edit ? 14 : 0; torch.color.set('#fff0e0'); torch.angle = .9;
-  faceLight.position.set(cx + .1, .95, z + 1.25); faceLight.intensity = off ? .1 : edit ? 1 : 3.6;
+  const tall = innerWidth < innerHeight, cx = 3.5 * T, z = 13.2, a = clock * .25;
+  cam.position.set(cx + (tall ? 0 : .78) + Math.sin(a) * .06, 1.65 - (tall ? .5 : 0), z + (tall ? 2.9 : 2.1)); cam.rotation.set(tall ? -.02 : .06, 0, CALM ? 0 : Math.sin(a * 1.3) * .012);
+  ohad.root.visible = true; ohad.root.position.set(cx, 0, z); ohad.root.rotation.y = Math.sin(clock * .5) * .1 + (tall ? 0 : .3);
+  ohad.animate(dt, 0, .25 + .3 * Math.max(0, Math.sin(clock * .7)));
+  const off = !CALM && (Math.sin(clock * 1.3) + Math.sin(clock * 3.7) > 1.72);
+  amb.intensity = .5; torch.intensity = off ? 0 : 5; torch.color.set('#ffe2c4'); torch.angle = .9;
+  faceLight.position.set(cx + .1, .95, z + 1.3); faceLight.intensity = off ? .1 : 2.4;
   lampLights.forEach((l, i) => { l.intensity = i || off ? 0 : 5; }); lampLights[0].color.set('#7fa0c8'); lampLights[0].position.set(cx - 1.3, 2.7, z - .9);
 }
 function drawDeath(dt) {
-  dieT += dt; const k = Math.min(1, dieT / .16), tall = innerWidth < innerHeight, dist = lerp(3, tall ? 2.1 : 1.72, k) - Math.min(.16, dieT * .1), j = CALM ? .004 : .035;
-  ohad.root.position.set(P.x, -.28, P.z); ohad.root.rotation.y = 0; ohad.animate(dt, 0, 1, .85);
-  cam.position.set(P.x + (rand() - .5) * j, EYE - .2 + (rand() - .5) * j, P.z + dist); cam.rotation.set(.06, 0, CALM ? 0 : Math.sin(dieT * 41) * .06);
-  torch.intensity = 0; amb.intensity = 1; lampLights.forEach(l => l.intensity = 0); doorLight.intensity = 0; faceLight.position.set(P.x + .35, 1.05, P.z + dist + .1); faceLight.intensity = 6;
+  dieT += dt; const k = Math.min(1, dieT / .16), tall = innerWidth < innerHeight, dist = lerp(3, tall ? 2.1 : 2.05, k) - Math.min(.16, dieT * .1), j = CALM ? .004 : .035;
+  ohad.root.position.set(P.x, -.4, P.z); ohad.root.rotation.y = 0; ohad.animate(dt, 0, 1, .85);
+  cam.position.set(P.x + (rand() - .5) * j, EYE - (tall ? .2 : .3) + (rand() - .5) * j, P.z + dist); cam.rotation.set(.06, 0, CALM ? 0 : Math.sin(dieT * 41) * .06);
+  torch.intensity = 0; amb.intensity = 1; lampLights.forEach(l => l.intensity = 0); doorLight.intensity = 0; faceLight.position.set(P.x + .35, 1.05, P.z + dist + .1); faceLight.intensity = 5;
   W.group.visible = false; $('flash').style.opacity = CALM ? .15 : Math.max(0, .5 - dieT * 1.5); $('danger').style.opacity = 1;
   if (dieT > 1.9) { state = 'dead'; ohad.root.visible = false; faceLight.intensity = 0; card('אוהד תפס אותך', pick(DEATHS), 'לנסות שוב', () => { startLevel(level); enter(); }); $('hud').hidden = true; }
 }
