@@ -114,6 +114,7 @@ button:disabled{cursor:default}
 #tLight{right:max(112px,calc(env(safe-area-inset-right) + 86px));bottom:max(24px,env(safe-area-inset-bottom));width:60px!important;height:60px!important}
 #tPause{left:50%;margin-left:-38px;top:max(8px,env(safe-area-inset-top));height:44px!important;border-radius:22px!important;font-size:15px}
 #stick{position:absolute;left:max(28px,env(safe-area-inset-left));bottom:max(34px,env(safe-area-inset-bottom));width:124px;height:124px;border-radius:50%;background:radial-gradient(circle,#0006,#3a251588);border:3px solid #6b4a2d}
+#stick.run{border-color:#d3161b;background:radial-gradient(circle,#0006,#6b0a0c99)}
 #stick i{position:absolute;left:50%;top:50%;width:52px;height:52px;margin:-26px;border-radius:50%;background:radial-gradient(circle at 35% 28%,#a98358,#4b3220 65%,#1d1109);box-shadow:0 3px 8px #000c}
 
 @media(orientation:portrait){

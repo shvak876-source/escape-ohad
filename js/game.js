@@ -21,7 +21,7 @@ const LEVELS = WORLDS.flatMap((w, i) => Array.from({ length: PER_WORLD }, (_, j)
   return { ...w, world: i, part: j, size: 6 + Math.round(k * 4), keys: 3 + Math.round(k * 3), patrol: lerp(1.7, 2.5, k), chase: lerp(3.2, 4.2, k), sight: lerp(11, 14, k), tier: k * 4 };
 }));
 const GRAFFITI = ['אוהד היה כאן', 'אל תסתכל אחורה', 'הוא שומע אותך רץ', 'הראש לא עובר בדלת', 'תכבה את הפנס', 'למה הוא כזה גדול', 'רוץ', 'הוא רואה אותך'];
-const DEATHS = ['הדבר האחרון שראית היה מצח.', 'אוהד רק רצה חיבוק. חיבוק חזק מאוד.', 'רצת יפה. הראש שלו הגיע לפניו.', 'הוא אומר שזה היה תיקו.', 'לפחות עכשיו אתה יודע כמה הנחיריים שלו עמוקים.'];
+const DEATHS = ['הדבר האחרון שראית היה מצח.', 'אוהד רק רצה חיבוק. חיבוק חזק מאוד.', 'רצת יפה. הראש שלו הגיע לפניו.', 'הוא אומר שזה היה תיקו.'];
 
 // ---------- שמירה במכשיר
 const store = {
@@ -42,16 +42,27 @@ const amb = new THREE.HemisphereLight('#8899bb', '#221108', .35); scene.add(amb)
 const torch = new THREE.SpotLight('#fff0d2', 40, 32, .62, .75, 1);
 torch.castShadow = !TOUCH; torch.shadow.mapSize.set(1024, 1024); torch.shadow.camera.near = .2; torch.shadow.bias = -.003;
 torch.position.set(.22, -.2, 0); torch.target.position.set(0, -.1, -6); cam.add(torch, torch.target);
-const lampLights = [0, 1, 2, 3].map(() => { const l = new THREE.PointLight('#fff', 0, 9, 1.8); scene.add(l); return l; });
+const LAMPS = TOUCH ? 2 : 4;                                // כמה מנורות באמת מאירות בבת אחת
+const lampLights = [0, 1, 2, 3].map(i => { const l = new THREE.PointLight('#fff', 0, 9, 1.8); if (i < LAMPS) scene.add(l); return l; });
 const doorLight = new THREE.PointLight('#f00', 0, 8, 1.7); scene.add(doorLight);
 const faceLight = new THREE.PointLight('#ff6a4a', 0, 5, 1.6); scene.add(faceLight);
 
+let sharp = 1;                                              // חדות התמונה. יורדת לבד במכשיר שלא עומד בקצב
 function resize() {
   const w = innerWidth, h = innerHeight;
-  renderer.setPixelRatio(Math.min(devicePixelRatio, TOUCH ? 1.5 : 2)); renderer.setSize(w, h, false);
+  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5) * sharp); renderer.setSize(w, h, false);
   cam.aspect = w / h; cam.fov = w < h ? 86 : 74; cam.updateProjectionMatrix();
 }
 addEventListener('resize', resize); resize();
+const pace = { state: '', sum: 0, n: 0, before: 0, settled: false };
+function keepPace(ms, now) {
+  if (now !== pace.state) Object.assign(pace, { state: now, sum: 0, n: -25, before: 0, settled: false });    // מדלגים על הפריימים הראשונים, שבהם עוד נטענים דברים
+  if (pace.settled || ms > 400) return; if (++pace.n <= 0) return; pace.sum += ms; if (pace.n < 40) return;
+  const avg = pace.sum / pace.n; pace.sum = pace.n = 0;
+  if (pace.before && avg > pace.before * .93) { sharp /= .8; pace.settled = true; return resize(); }        // לא עזר, אז הבעיה לא בחדות
+  if (avg < 21 || sharp < .55) { pace.settled = sharp < .55; pace.before = 0; return; }
+  pace.before = avg; sharp *= .8; resize();
+}
 
 const ohad = buildOhad(); scene.add(ohad.root);
 
@@ -176,7 +187,7 @@ function clearWorld() {
 function buildWorld(L, grid) {
   clearWorld();
   const g = grid || makeMaze(L.size), N = g.length, M = g[0].length, group = new THREE.Group(); scene.add(group);
-  W = { L, g, N, M, group, keys: [], lamps: [], got: 0, seen: g.map(r => new Uint8Array(r.length)), door: null, open: false };
+  W = { L, g, N, M, group, walls: [], near: '', keys: [], lamps: [], got: 0, seen: g.map(r => new Uint8Array(r.length)), door: null, open: false };
   scene.fog.color.set(L.fog); scene.background.set(L.fog);
 
   const house = L.wall === 'house', kinds = house ? 3 : 1;
@@ -184,8 +195,8 @@ function buildWorld(L, grid) {
   for (let k = 0; k < kinds; k++) {                         // בבית הנטוש יש כמה סוגי קירות, כדי שלא יחזור אותו קרע
     const part = spots.filter(([x, y]) => (x * 7 + y * 5) % kinds === k); if (!part.length) continue;
     const [wc, wb] = wallTexture(L), wallM = new THREE.MeshStandardMaterial({ map: tex(wc, 1), bumpMap: tex(wb), bumpScale: 5, roughness: L.wall === 'flesh' ? .35 : .82 });
-    const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(T, H, T), wallM, part.length), m4 = new THREE.Matrix4();
-    part.forEach(([x, y], i) => walls.setMatrixAt(i, m4.makeTranslation(mid(x), H / 2, mid(y)))); walls.castShadow = walls.receiveShadow = true; group.add(walls);
+    const walls = new THREE.InstancedMesh(new THREE.BoxGeometry(T, H, T), wallM, part.length);
+    walls.castShadow = walls.receiveShadow = true; walls.frustumCulled = false; group.add(walls); W.walls.push([walls, part]);
   }
   const plane = (fc, y, rot, k, rough) => {
     const p = new THREE.Mesh(new THREE.PlaneGeometry(M * T, N * T), new THREE.MeshStandardMaterial({ map: tex(fc, 1, M, N), bumpMap: tex(fc, 0, M, N), bumpScale: 2, color: k, roughness: rough }));
@@ -198,7 +209,7 @@ function buildWorld(L, grid) {
   g.forEach((r, y) => r.forEach((v, x) => {
     if (grid || v || x % 2 === 0 || y % 2 === 0 || (x + y * 3) % 6 !== 4) return;
     const m = new THREE.Mesh(house ? new THREE.SphereGeometry(.09, 14, 10) : new THREE.BoxGeometry(.9, .06, .22), new THREE.MeshStandardMaterial({ color: '#222', emissive: L.lamp, emissiveIntensity: 1 }));
-    m.position.set(mid(x), house ? H - .6 : H - .04, mid(y)); group.add(m);
+    m.position.set(mid(x), house ? H - .6 : H - .04, mid(y)); m.userData.live = true; group.add(m);
     if (house) { const cord = new THREE.Mesh(new THREE.CylinderGeometry(.012, .012, .5, 6), new THREE.MeshStandardMaterial({ color: '#111' })); cord.position.set(mid(x), H - .25, mid(y)); group.add(cord); } W.lamps.push({ m, x: mid(x), z: mid(y), seed: rand() * 99, bad: rand() < .45 });
   }));
   // כתובות על הקירות
@@ -216,6 +227,33 @@ function buildWorld(L, grid) {
   }
   if (house && !grid) furnish(group, faces, hang, g);
   return W;
+}
+/* מציירים קודם את הקירות הקרובים, כדי שלא נצבע לחינם מה שמוסתר מאחוריהם. מתעדכן רק כשעוברים משבצת */
+const m4 = new THREE.Matrix4();
+function sortWalls(x, z) {
+  const tx = tile(x), tz = tile(z), key = tx + ',' + tz; if (W.near === key) return; W.near = key;
+  for (const [mesh, part] of W.walls) {
+    const list = part.map(([a, b]) => [a, b, (a - tx) ** 2 + (b - tz) ** 2]).filter(q => q[2] < 200).sort((p, q) => p[2] - q[2]);
+    list.forEach(([a, b], i) => mesh.setMatrixAt(i, m4.makeTranslation(mid(a), H / 2, mid(b)))); mesh.count = list.length; mesh.instanceMatrix.needsUpdate = true;
+  }
+}
+/* מאחד את כל החפצים שלא זזים לגוף אחד לכל חומר. מאות ציורים בפריים הופכים לכמה בודדים */
+function bake(group) {
+  const by = new Map(), done = []; group.updateMatrixWorld(true);
+  (function walk(o) { for (const c of o.children) { if (c.userData.live) continue; if (c.isMesh && !c.isInstancedMesh) { if (!by.has(c.material)) by.set(c.material, []); by.get(c.material).push(c); } if (c.visible) walk(c); else c.traverse(q => q.isMesh && done.push(q)); } })(group);
+  const nm = new THREE.Matrix3(), v = new THREE.Vector3();
+  for (const [mat, all] of by) {
+    const list = all.filter(o => !done.includes(o)); if (list.length < 2) continue;
+    const P = [], N = [], U = [], I = [];
+    for (const o of list) {
+      const { position: p, normal: n, uv } = o.geometry.attributes, base = P.length / 3, ix = o.geometry.index; nm.getNormalMatrix(o.matrixWorld);
+      for (let i = 0; i < p.count; i++) { v.fromBufferAttribute(p, i).applyMatrix4(o.matrixWorld); P.push(v.x, v.y, v.z); v.fromBufferAttribute(n, i).applyMatrix3(nm).normalize(); N.push(v.x, v.y, v.z); U.push(uv.getX(i), uv.getY(i)); }
+      if (ix) for (let i = 0; i < ix.count; i++) I.push(base + ix.getX(i)); else for (let i = 0; i < p.count; i++) I.push(base + i);
+    }
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(N, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2)); g.setIndex(I);
+    const one = new THREE.Mesh(g, mat); one.castShadow = list[0].castShadow; one.receiveShadow = list[0].receiveShadow; group.add(one);
+    list.forEach(o => { o.geometry.dispose(); o.removeFromParent(); });
+  }
 }
 const lump = (p, w, h, d, m, x, y, z, rot = 0) => { const o = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), m); o.position.set(x, y, z); o.rotation.z = rot; o.castShadow = o.receiveShadow = true; p.add(o); return o; };
 function furniture() {                                      // הרהיטים של הבית הנטוש. כל פונקציה מחזירה פריט אחד
@@ -252,7 +290,7 @@ function addKey(x, y) {
   add(new THREE.TorusGeometry(.1, .03, 10, 24), 0, .17); add(new THREE.CylinderGeometry(.024, .024, .3, 10), 0, -.08);
   add(new THREE.BoxGeometry(.1, .035, .03), .06, -.2); add(new THREE.BoxGeometry(.07, .035, .03), .05, -.13);
   const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, blending: THREE.AdditiveBlending, depthWrite: false, fog: false })); glow.scale.setScalar(1.5); k.add(glow);
-  k.position.set(mid(x), 1.1, mid(y)); W.group.add(k); W.keys.push({ o: k, x: k.position.x, z: k.position.z, tx: x, ty: y, seen: false });
+  k.userData.live = true; k.position.set(mid(x), 1.1, mid(y)); W.group.add(k); W.keys.push({ o: k, x: k.position.x, z: k.position.z, tx: x, ty: y, seen: false });
 }
 function addDoor(x, y, a, b) {                              // משבצת הקיר והכיוון שאליו הדלת פונה
   const hung = W.decor[[x, y, a, b]]; if (hung) hung.visible = false;
@@ -264,7 +302,7 @@ function addDoor(x, y, a, b) {                              // משבצת הקי
   lump(leaf, 1.3, 2.3, .08, steel, .65, 1.15, 0); for (const h of [.5, 1.15, 1.8]) lump(leaf, 1.2, .07, .03, frame, .65, h, .05);
   lump(leaf, .08, .25, .1, new THREE.MeshStandardMaterial({ color: '#c9a23a', metalness: .8, roughness: .3 }), 1.15, 1.1, .08);
   const sign = box(.8, .16, .1, new THREE.MeshStandardMaterial({ color: '#000', emissive: '#f00', emissiveIntensity: 2 }), 0, 2.68, .08);
-  door.position.set(px, 0, pz); door.rotation.y = Math.atan2(a, b); W.group.add(door);
+  door.position.set(px, 0, pz); door.rotation.y = Math.atan2(a, b); door.userData.live = true; W.group.add(door);
   W.door = { x: px + a * .5, z: pz + b * .5, px, pz, a, b, sign, leaf, beyond, tx: x + a, ty: y + b, seen: false };
   doorLight.position.set(px + a * .8, 2.5, pz + b * .8); doorLight.color.set('#f00'); doorLight.intensity = 5;
 }
@@ -273,7 +311,7 @@ function addDoor(x, y, a, b) {                              // משבצת הקי
 const P = { x: 0, z: 0, yaw: 0, pitch: 0, stamina: 1, tired: false, torch: true, bob: 0, moving: 0, running: false };
 const O = { x: 0, z: 0, node: null, mode: 'patrol', D: null, goal: null, lost: 0, wait: 0, yaw: 0, speed: 0, rage: 0, stepAt: 0, lastX: 0, lastZ: 0, look: 0 };
 let wonT = 0, state = 'title', level = 0, clock = 0, spent = 0, dieT = 0, shake = 0, creakAt = 9, lockedMsgAt = 0, msgTimer = 0;
-const keysDown = new Set(), stick = { x: 0, y: 0, id: null }; let touchRun = false;
+const keysDown = new Set(), stick = { x: 0, y: 0, id: null, cx: 0, cy: 0, run: false }; let touchRun = false;
 
 function say(t, ms = 2600) { $('msg').textContent = t; $('msg').style.opacity = 1; clearTimeout(msgTimer); msgTimer = setTimeout(() => $('msg').style.opacity = 0, ms); }
 function show(id) { if (state !== 'play') $('msg').style.opacity = 0; for (const s of ['title', 'name', 'worlds', 'board', 'card']) $(s).hidden = s !== id; $('hud').hidden = ['title', 'die', 'won', 'dead', 'intro'].includes(state); $('touch').hidden = !(TOUCH && state === 'play'); }
@@ -290,6 +328,7 @@ function startLevel(i) {
   // הדלת בקיר החיצוני, רחוק מההתחלה
   const N = W.N, edge = ([x, y]) => DIRS.find(([a, b]) => x + a === 0 || y + b === 0 || x + a === N - 1 || y + b === N - 1), [dx, dy] = far.find(edge), [ea, eb] = edge([dx, dy]);
   addDoor(dx + ea, dy + eb, -ea, -eb);
+  bake(W.group);
   // מפתחות מפוזרים רחוק זה מזה
   const fields = [D, distances(dx, dy)];
   for (let k = 0; k < L.keys; k++) {
@@ -363,9 +402,10 @@ function updateOhad(dt) {
 
 function updatePlayer(dt) {
   let f = (keysDown.has('KeyW') || keysDown.has('ArrowUp')) - (keysDown.has('KeyS') || keysDown.has('ArrowDown')) - stick.y;
-  let s = (keysDown.has('KeyD') || keysDown.has('ArrowRight')) - (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) + stick.x;
+  let s = (keysDown.has('KeyD') || keysDown.has('ArrowRight')) - (keysDown.has('KeyA') || keysDown.has('ArrowLeft')) + stick.x * .55;
+  if (stick.id !== null && lookId === null) P.yaw -= stick.x * Math.abs(stick.x) * 1.9 * sens * dt;   // בטלפון הטיה הצידה גם מסובבת, אז אפשר לשחק ביד אחת
   const l = Math.hypot(f, s); if (l > 1) { f /= l; s /= l; } const mag = Math.min(1, l);
-  P.running = mag > .3 && !P.tired && (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') || touchRun);
+  P.running = mag > .3 && !P.tired && (keysDown.has('ShiftLeft') || keysDown.has('ShiftRight') || touchRun || stick.run);
   P.stamina = clamp(P.stamina + dt * (P.running ? -1 / 5.5 : mag > .1 ? 1 / 9 : 1 / 6), 0, 1);
   if (P.stamina === 0) P.tired = true; if (P.stamina > .3) P.tired = false;
   const v = P.running ? RUN : WALK, sn = Math.sin(P.yaw), cs = Math.cos(P.yaw);
@@ -394,6 +434,7 @@ function updatePlayer(dt) {
   if (S[W.door.ty][W.door.tx]) W.door.seen = true;
 }
 
+let mapAt = 0;
 const mapCtx = $('map').getContext('2d');
 function drawMap() {
   const s = 300 / W.N, c = mapCtx; c.clearRect(0, 0, 300, 300);
@@ -405,10 +446,10 @@ function drawMap() {
 }
 
 function die() {
-  if (state !== 'play') return; state = 'die'; dieT = 0; keysDown.clear(); touchRun = false; Sound.quiet(); Sound.scream(); show(null); document.exitPointerLock?.();
+  if (state !== 'play') return; state = 'die'; dieT = 0; keysDown.clear(); touchRun = false; $('tRun').classList.remove('on'); dropStick(); lookId = null; Sound.quiet(); Sound.scream(); show(null); document.exitPointerLock?.();
 }
 function winLevel() {
-  state = 'won'; wonT = 0; Sound.quiet(); Sound.win(); keysDown.clear(); document.exitPointerLock?.();
+  state = 'won'; wonT = 0; Sound.quiet(); Sound.win(); keysDown.clear(); touchRun = false; $('tRun').classList.remove('on'); dropStick(); lookId = null; document.exitPointerLock?.();
   const L = LEVELS[level], last = level === LEVELS.length - 1, next = WORLDS[L.world + 1];
   if (done < level + 1) store.set('done', done = level + 1);
   saveTime(level, spent);
@@ -475,12 +516,12 @@ function enter() {
   if (spent === 0) say(`צריך למצוא ${W.keys.length} מפתחות ולברוח דרך הדלת`, 4500);
 }
 function controlsList() {
-  const rows = TOUCH ? [['עיגול משמאל', 'הליכה'], ['גרירה מימין', 'להסתכל מסביב'], ['ריצה', 'מהר, אבל רועש ומעייף'], ['פנס', 'בלי אור קשה לו לראות אותך']]
+  const rows = TOUCH ? [['אגודל שמאל', 'הליכה ופנייה, בכל מקום בצד שמאל'], ['אגודל ימין', 'גוררים כדי להסתכל מסביב'], ['ריצה', 'הכפתור, או דחיפה חזקה של האגודל השמאלי. מהר, אבל רועש ומעייף'], ['פנס', 'בלי אור קשה לו לראות אותך']]
     : [['WASD או חצים', 'הליכה'], ['עכבר', 'להסתכל מסביב'], ['Shift', 'ריצה: מהר, אבל רועש ומעייף'], ['F', 'פנס: בלי אור קשה לו לראות אותך'], ['Esc', 'עצירה']];
   const dl = document.createElement('dl'); for (const [a, b] of rows) { const t = document.createElement('dt'), d = document.createElement('dd'); t.textContent = a; d.textContent = b; dl.append(t, d); } return dl;
 }
 function pause() {
-  if (state !== 'play') return; state = 'pause'; Sound.quiet(); keysDown.clear(); touchRun = false; $('tRun').classList.remove('on'); document.exitPointerLock?.();
+  if (state !== 'play') return; state = 'pause'; Sound.quiet(); keysDown.clear(); touchRun = false; $('tRun').classList.remove('on'); dropStick(); lookId = null; document.exitPointerLock?.();
   const box = document.createElement('div');
   const slider = (label, min, max, val, fn) => { const l = document.createElement('label'), i = document.createElement('input'); i.type = 'range'; i.min = min; i.max = max; i.step = .05; i.value = val; i.oninput = () => fn(+i.value); l.append(label, i); box.append(l); };
   slider('רגישות', .3, 2.5, sens, v => store.set('sens', sens = v)); slider('עוצמה', 0, 1, volume, v => { store.set('volume', volume = v); Sound.volume(v); });
@@ -502,6 +543,7 @@ function buildStage() {
   put(F.window(), 5.5, 1.8, back, 0); put(F.window(), 12.2, 1.8, back, 0); put(F.picture(), 9.9, 1.95, back, 0, .22); put(F.picture(), 14, 1.7, back, 0, -.16); put(F.dresser(), 9.9, 0, back, 0);
   put(F.dresser(), 15.6, 0, 4.6, -Math.PI / 2); put(F.picture(), 15.6, 1.8, 6.6, -Math.PI / 2, .3); F.glass.emissive.set('#5f86c8'); F.glass.emissiveIntensity = 1.5;
   for (const [x, z] of [[6, 4], [9.8, 4.3], [11.6, 5], [13.5, 6.2], [7, 6.4]]) F.rubble(g, x, z);
+  bake(g);
   const beam = (geo, col, op, map) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map, color: col, transparent: true, opacity: op, blending: THREE.AdditiveBlending, depthWrite: false, side: THREE.DoubleSide, fog: false })); g.add(m); return m; };
   const shaft = () => softTex(64, 64, (u, v) => Math.sin(u * Math.PI) ** 1.5 * (.6 + .4 * Math.sin(u * 23)) * (1 - v) * Math.min(1, v * 12));
   for (const x of [5.5, 12.2]) for (let i = 0; i < 3; i++) { const m = beam(new THREE.PlaneGeometry(1.1, 3.6), '#6f97dc', .11, shaft()); m.position.set(x + (i - 1) * .25, 1.0, back + 1.35 + i * .12); m.rotation.set(-.85, 0, (i - 1) * .07); }
@@ -548,11 +590,31 @@ addEventListener('keyup', e => keysDown.delete(e.code));
 addEventListener('blur', () => pause()); document.addEventListener('visibilitychange', () => { if (document.hidden) pause(); });
 addEventListener('contextmenu', e => e.preventDefault());
 
-let lookId = null, lx = 0, ly = 0;
-const moveStick = t => { const b = $('stick').getBoundingClientRect(), r = b.width / 2; let x = (t.clientX - b.left - r) / r, y = (t.clientY - b.top - r) / r; const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } stick.x = x; stick.y = y; $('stick').firstElementChild.style.transform = `translate(${x * r * .7}px,${y * r * .7}px)`; };
-$('view').addEventListener('touchstart', e => { e.preventDefault(); for (const t of e.changedTouches) { if (t.clientX < innerWidth * .45 && stick.id === null) { stick.id = t.identifier; moveStick(t); } else if (lookId === null) { lookId = t.identifier; lx = t.clientX; ly = t.clientY; } } }, { passive: false });
-$('view').addEventListener('touchmove', e => { e.preventDefault(); for (const t of e.changedTouches) { if (t.identifier === stick.id) moveStick(t); else if (t.identifier === lookId && state === 'play') { turn(t.clientX - lx, t.clientY - ly, .0062); lx = t.clientX; ly = t.clientY; } } }, { passive: false });
-for (const n of ['touchend', 'touchcancel']) $('view').addEventListener(n, e => { for (const t of e.changedTouches) { if (t.identifier === stick.id) { stick.id = null; stick.x = stick.y = 0; $('stick').firstElementChild.style.transform = ''; } if (t.identifier === lookId) lookId = null; } });
+/* מגע: הג'ויסטיק נולד איפה שהאגודל נוגע, בכל החצי השמאלי. דחיפה מעבר לקצה שלו = ריצה.
+   גרירה בכל מקום אחר מסתכלת מסביב, גם אם היא מתחילה על כפתור */
+let lookId = null, lx = 0, ly = 0; const R0 = 58;
+function moveStick(t) {
+  let dx = t.clientX - stick.cx, dy = t.clientY - stick.cy; const l = Math.hypot(dx, dy);
+  if (l > R0 * 1.7) { const k = 1 - R0 * 1.7 / l; stick.cx += dx * k; stick.cy += dy * k; dx -= dx * k; dy -= dy * k; placeStick(); }   // נגרר אחרי האגודל
+  const far = Math.min(1, R0 / (l || 1)), dead = l < 7 ? 0 : 1; stick.x = dx / R0 * far * dead; stick.y = dy / R0 * far * dead; stick.run = l > R0 * 1.3;
+  $('stick').classList.toggle('run', stick.run); $('stick').firstElementChild.style.transform = `translate(${dx * far}px,${dy * far}px)`;
+}
+function placeStick() { Object.assign($('stick').style, { left: stick.cx - 62 + 'px', top: stick.cy - 62 + 'px', bottom: 'auto' }); }
+function dropStick() { stick.id = null; stick.x = stick.y = 0; stick.run = false; $('stick').classList.remove('run'); $('stick').firstElementChild.style.transform = ''; $('stick').removeAttribute('style'); }
+const lookStart = t => { if (lookId === null) { lookId = t.identifier; lx = t.clientX; ly = t.clientY; } };
+$('view').addEventListener('touchstart', e => {
+  e.preventDefault(); if (state !== 'play') return;
+  for (const t of e.changedTouches) if (t.clientX < innerWidth / 2 && stick.id === null) { stick.id = t.identifier; stick.cx = Math.max(70, t.clientX); stick.cy = Math.min(innerHeight - 70, t.clientY); placeStick(); moveStick(t); } else lookStart(t);
+}, { passive: false });
+for (const b of ['tRun', 'tLight']) $(b).addEventListener('touchstart', e => { for (const t of e.changedTouches) lookStart(t); }, { passive: true });
+addEventListener('touchmove', e => {
+  if (state !== 'play') return; e.preventDefault();
+  for (const t of e.changedTouches) {
+    if (t.identifier === stick.id) moveStick(t);
+    else if (t.identifier === lookId) { const dx = t.clientX - lx, dy = t.clientY - ly; turn(dx * (1 + Math.min(1, Math.abs(dx) / 22)), dy * .6, .0085); lx = t.clientX; ly = t.clientY; }   // תנועה מהירה מסובבת יותר
+  }
+}, { passive: false });
+for (const n of ['touchend', 'touchcancel']) addEventListener(n, e => { for (const t of e.changedTouches) { if (t.identifier === stick.id) dropStick(); if (t.identifier === lookId) lookId = null; } });
 $('tRun').addEventListener('pointerdown', () => { touchRun = !touchRun; $('tRun').classList.toggle('on', touchRun); });
 $('tLight').addEventListener('pointerdown', toggleTorch); $('tPause').addEventListener('click', pause);
 
@@ -562,7 +624,7 @@ function lights() {
   near.forEach(([l], i) => {
     const s = clock + l.seed; let k = l.bad && !CALM ? (Math.sin(s * 23) + Math.sin(s * 7.3) + Math.sin(s * 1.9) > -.3 ? 1 : .08) : .9 + Math.sin(s * 9) * .06;
     if (O.mode === 'chase' && Math.hypot(l.x - O.x, l.z - O.z) < 6) k *= CALM ? .4 : rand() < .5 ? .1 : .7;
-    l.m.material.emissiveIntensity = k * 2.2; if (i < 4) { const q = lampLights[i]; q.position.set(l.x, H - .35, l.z); q.color.set(W.L.lamp); q.intensity = k * 11 * clamp((15 - near[i][1]) / 4, 0, 1); }
+    l.m.material.emissiveIntensity = k * 2.2; if (i < LAMPS) { const q = lampLights[i]; q.position.set(l.x, H - .35, l.z); q.color.set(W.L.lamp); q.intensity = k * 11 * clamp((Math.min(15, near[LAMPS]?.[1] ?? 15) - near[i][1]) / 2.5, 0, 1); }
   });
   for (let i = near.length; i < 4; i++) lampLights[i].intensity = 0;
 }
@@ -578,6 +640,7 @@ function draw(dt) {
   cam.rotation.set(P.pitch, P.yaw, Math.cos(b) * .005 * m);
   torch.intensity = P.torch ? 40 * clamp(Math.hypot(O.x - P.x, O.z - P.z) / 8, .2, 1) * (rand() < .012 && !CALM ? .4 : 1) : 0; torch.color.set('#fff0d2'); torch.angle = .62; amb.intensity = P.torch ? 1.3 : 1.7;
   ohad.root.position.set(O.x, 0, O.z); ohad.root.rotation.y = O.yaw; ohad.animate(dt, O.speed, O.rage);
+  ohad.root.visible = (O.x - P.x) * -Math.sin(P.yaw) + (O.z - P.z) * -Math.cos(P.yaw) > -1.5;      // מאחורי הגב לא מציירים אותו
   faceLight.position.set(O.x + Math.sin(O.yaw) * .9, 1.35, O.z + Math.cos(O.yaw) * .9); faceLight.intensity = .5 + O.rage * 1.6;
   lights();
 }
@@ -629,17 +692,19 @@ function update(dt) {
   creakAt -= dt; if (creakAt < 0) { creakAt = 7 + rand() * 14; Sound.creak(); }
   $('danger').style.opacity = clamp(1 - d / 9, 0, 1) * (O.mode === 'chase' ? .95 : .4);
   $('stamina').style.opacity = P.stamina < .99 ? 1 : 0; $('stamina').className = P.tired ? 'low' : ''; $('stamina').firstElementChild.style.width = P.stamina * 100 + '%';
-  drawMap();
+  if (clock > mapAt) { mapAt = clock + .08; drawMap(); }
 }
 let last = performance.now();
 function frame(now) {
-  requestAnimationFrame(frame); const dt = Math.min(.05, (now - last) / 1000); last = now;
+  requestAnimationFrame(frame); const ms = now - last, dt = Math.min(.05, ms / 1000); last = now; keepPace(ms, state);
   if (state !== 'pause') { update(dt); draw(dt); }
+  if (W) sortWalls(cam.position.x, cam.position.z);
   renderer.render(scene, cam);
 }
 
 toTitle();
 document.fonts?.load('80px "Wet Paint"', 'א').catch(() => {});  // הגופן נדרש גם לכתובות על הקירות
 requestAnimationFrame(frame);
+$('play').textContent = 'התחלה'; for (const b of ['play', 'boardBtn', 'helpBtn']) $(b).disabled = false;
 window.OHAD_DEBUG = { P, O, keysDown, LEVELS, update, draw, intro, enter, die, sees, distances, world: () => W, state: () => state };
 }

@@ -1,7 +1,7 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "framework": null,
-  "buildCommand": "python3 build.py dist/index.html",
+  "buildCommand": "mkdir -p dist && cp -r index.html style.css js lib fonts img dist/",
   "outputDirectory": "dist",
   "headers": [{ "source": "/(.*)", "headers": [{ "key": "X-Robots-Tag", "value": "noindex" }] }]
 }
